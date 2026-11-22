@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "hotkey.h"
+#include "app.h"
 #include "lock_logic.h"
 #include "purge.h"
 #include "overlay.h"
@@ -147,8 +148,7 @@ void Confirm() {
         overlay::ShowToast("Kill failed: could not start the cleanup");
         return;
     }
-    HWND h = overlay::Hwnd();
-    if (h) PostMessageW(h, WM_CRONQ_QUIT, 0, 0);
+    app::RequestQuit();
 }
 
 }  // namespace killswitch

@@ -1,4 +1,4 @@
-// Alt+Shift+K kill switch: an on-screen confirmation, then a detached native cleanup (purge.cpp) that
+// Ctrl+Shift+K kill switch: an on-screen confirmation, then a detached native cleanup (purge.cpp) that
 // removes Cronq and all of its data from this PC.
 #pragma once
 

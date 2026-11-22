@@ -1,4 +1,4 @@
-// Dev tool: sends a key chord with SendInput, e.g.  sendkeys alt+x   or   sendkeys alt+a alt+a alt+s
+// Dev tool: sends a key chord with SendInput, e.g.  sendkeys shift+x   or   sendkeys shift+a shift+a shift+s
 // Used to exercise the global hotkey hook without touching the keyboard.
 #include <windows.h>
 

@@ -8,10 +8,10 @@ function Geometry {
     return @{X=[int]$Matches[1];Y=[int]$Matches[2];W=[int]$Matches[3];H=[int]$Matches[4]}
 }
 function Assert-Same($a,$b) {foreach($k in 'X','Y','W','H'){if($a[$k] -ne $b[$k]){throw "Geometry changed unexpectedly at $k"}}}
-& $keys alt+k+x
-& $keys alt+left
+& $keys shift+k+x
+& $keys shift+left
 $left=Geometry
-& $keys alt+right
+& $keys shift+right
 $right=Geometry
 if($right.X -le $left.X -or $right.Y -ne $left.Y -or $right.W -ne $left.W -or $right.H -ne $left.H){throw 'Corner movement did not preserve size and bottom alignment'}
 & $cli --reload-config
@@ -19,9 +19,9 @@ Assert-Same $right (Geometry)
 & $cli hide
 & $cli show
 Assert-Same $right (Geometry)
-& $keys alt+k alt+left
+& $keys shift+k shift+left
 Assert-Same $right (Geometry)
-& $keys alt+k+x
-& $keys alt+left
+& $keys shift+k+x
+& $keys shift+left
 Assert-Same $left (Geometry)
 Write-Output 'corner_hotkey_runtime_test: all checks passed'

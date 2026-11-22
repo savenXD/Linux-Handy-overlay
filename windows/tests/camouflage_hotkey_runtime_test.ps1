@@ -8,29 +8,29 @@ function Mode {
     if ($status -notmatch 'APPEARANCE=(\d)') { throw "Missing appearance status: $status" }
     return [int]$Matches[1]
 }
-& $keys alt+k+x
+& $keys shift+k+x
 $initial=Mode
 try {
-    if ($initial -ge 2) { & $keys alt+c }
+    if ($initial -ge 2) { & $keys shift+c }
     $normal=Mode
-    & $keys alt+c
+    & $keys shift+c
     $camouflage=if($normal -eq 0){3}else{2}
-    if ((Mode) -ne $camouflage) { throw 'Alt+C did not enable camouflage' }
-    & $keys alt+t
-    if ((Mode) -ne (5-$camouflage)) { throw 'Alt+T did not invert transparent text color' }
-    & $keys alt+t
-    if ((Mode) -ne $camouflage) { throw 'Alt+T did not restore transparent text color' }
-    & $keys alt+c
-    if ((Mode) -ne $normal) { throw 'Alt+C did not restore previous appearance' }
-    & $keys alt+k alt+c alt+t
-    if ((Mode) -ne $normal) { throw 'Alt+C bypassed the temporary lock' }
-    & $keys alt+k+x
-    & $keys alt+c
-    if ((Mode) -ne $camouflage) { throw 'Alt+C did not work after unlock' }
-    & $keys alt+c
+    if ((Mode) -ne $camouflage) { throw 'Shift+C did not enable camouflage' }
+    & $keys shift+t
+    if ((Mode) -ne (5-$camouflage)) { throw 'Shift+T did not invert transparent text color' }
+    & $keys shift+t
+    if ((Mode) -ne $camouflage) { throw 'Shift+T did not restore transparent text color' }
+    & $keys shift+c
+    if ((Mode) -ne $normal) { throw 'Shift+C did not restore previous appearance' }
+    & $keys shift+k shift+c shift+t
+    if ((Mode) -ne $normal) { throw 'Shift+C bypassed the temporary lock' }
+    & $keys shift+k+x
+    & $keys shift+c
+    if ((Mode) -ne $camouflage) { throw 'Shift+C did not work after unlock' }
+    & $keys shift+c
     Write-Output 'camouflage_hotkey_runtime_test: all checks passed'
 } finally {
-    & $keys alt+k+x
-    if ((Mode) -ne $initial) { & $keys alt+c }
+    & $keys shift+k+x
+    if ((Mode) -ne $initial) { & $keys shift+c }
     & $cli show
 }

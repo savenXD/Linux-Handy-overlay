@@ -17,6 +17,9 @@ struct Request {
     volatile LONG refs = 2;
 };
 void Release(Request* r);
+// Takes the UI reference only for a token published by this process. Foreign,
+// expired and duplicate window messages return nullptr without dereferencing it.
+Request* TakeRequest(UINT_PTR token);
 
 // ---- client side
 bool Send(const std::string& command, std::string* response);

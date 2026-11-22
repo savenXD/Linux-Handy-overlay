@@ -56,6 +56,7 @@ std::string PickSnapName(const std::vector<std::string>& existingNames, const st
 }
 
 std::vector<std::string> FilesToPrune(const std::vector<std::string>& existingNames, int keepCount) {
+    if (keepCount == 0) return {};
     int limit = keepCount > 0 ? keepCount : 20;
     std::vector<std::string> snapFiles;
     for (const auto& name : existingNames) {

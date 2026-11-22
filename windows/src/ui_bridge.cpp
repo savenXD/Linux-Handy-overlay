@@ -7,6 +7,7 @@
 
 #include "chat_view.h"
 #include "input.h"
+#include "hotkey.h"
 #include "jsonlite.h"
 #include "overlay.h"
 #include "snap.h"
@@ -44,10 +45,12 @@ void PushState() {
     s.imbue(std::locale::classic());
     s << "{\"type\":\"state\",\"mode\":\""
       << (input::GetTypingTarget() == input::TypingTarget::Overlay &&
-          input::GetGrabStatus() == input::GrabStatus::Active ? "overlay" : "normal")
-      << "\",\"ghost\":" << (input::GetGhostMode() == input::GhostMode::On ? "true" : "false")
+          input::GetGrabStatus() != input::GrabStatus::Failed ? "overlay" : "normal")
+      << "\",\"shared\":" << (hotkey::IsSharedTyping() ? "true" : "false")
+      << ",\"ghost\":" << (input::GetGhostMode() == input::GhostMode::On ? "true" : "false")
       << ",\"grab\":\""
       << (input::GetGrabStatus() == input::GrabStatus::Failed   ? "failed"
+          : input::GetGrabStatus() == input::GrabStatus::Shared ? "shared"
           : input::GetGrabStatus() == input::GrabStatus::Active ? "active"
                                                                 : "none")
       << "\",\"app\":\"" << json::Escape(overlay::CurrentApp()) << "\",\"opacity\":" << overlay::GetOpacity()

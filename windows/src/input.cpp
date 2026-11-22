@@ -1,4 +1,5 @@
 #include "input.h"
+#include "input_delivery.h"
 
 #include "hotkey.h"
 #include "chat_view.h"
@@ -36,20 +37,22 @@ TypingTarget GetTypingTarget() { return g_target; }
 void SetTypingTarget(TypingTarget target) {
     // A hidden overlay may retain routing, but cannot start a new capture.
     if (target == TypingTarget::Overlay &&
-        ((!overlay::IsVisible() && g_target != TypingTarget::Overlay) || hotkey::IsLocked() || !hotkey::IsHookInstalled())) {
-        g_grabStatus = hotkey::IsHookInstalled() ? GrabStatus::None : GrabStatus::Failed;
+        ((!overlay::IsVisible() && g_target != TypingTarget::Overlay) || hotkey::IsLocked() ||
+         (!hotkey::IsHookInstalled() && !hotkey::IsRawMonitorAvailable()))) {
+        g_grabStatus = (hotkey::IsHookInstalled() || hotkey::IsRawMonitorAvailable()) ? GrabStatus::None : GrabStatus::Failed;
         target = TypingTarget::None;
     }
     if (g_target == target) {
         overlay::QueueDraw();
         return;
     }
+    input_delivery::Boundary();
     g_target = target;
     if (target == TypingTarget::Overlay) {
         hotkey::SetClipboardShield(config::Get().shieldClipboardKeys);
         chat_view::PrepareTypingTarget();
         hotkey::SetTypingTarget(1);
-        g_grabStatus = GrabStatus::Active;
+        g_grabStatus = hotkey::IsSharedTyping() ? GrabStatus::Shared : GrabStatus::Active;
     } else {
         hotkey::SetTypingTarget(0);
         hotkey::SetClipboardShield(false);
@@ -60,12 +63,37 @@ void SetTypingTarget(TypingTarget target) {
 }
 
 GrabStatus GetGrabStatus() {
-    if (g_target == TypingTarget::Overlay)
+    if (g_target == TypingTarget::Overlay) {
+        if (!hotkey::IsHookInstalled() && !hotkey::IsRawMonitorAvailable()) return GrabStatus::Failed;
+        if (hotkey::IsSharedTyping()) return GrabStatus::Shared;
         return hotkey::IsHookInstalled() ? GrabStatus::Active : GrabStatus::Failed;
+    }
     return g_grabStatus;
 }
 
 void ReleaseGrab() { SetTypingTarget(TypingTarget::None); }
+
+void OnKeyboardUnavailable() {
+    if (hotkey::IsRawMonitorAvailable()) {
+        // The worker switches transport before forwarding the first missed key.
+        // Preserve the selected editor and the user's request to type there.
+        overlay::QueueDraw();
+        return;
+    }
+    ReleaseGrab();
+    g_grabStatus = GrabStatus::Failed;
+    overlay::QueueDraw();
+}
+
+void SetSharedTypingTarget() {
+    SetTypingTarget(TypingTarget::Overlay);
+    if (g_target == TypingTarget::Overlay) {
+        hotkey::SetClipboardShield(false);
+        hotkey::SetTypingTarget(2);
+        g_grabStatus = GrabStatus::Shared;
+        overlay::QueueDraw();
+    }
+}
 
 GhostMode GetGhostMode() { return g_ghost; }
 
@@ -90,7 +118,7 @@ void SetGhostMode(GhostMode ghost) {
 void ToggleGhostMode() { SetGhostMode(g_ghost == GhostMode::Off ? GhostMode::On : GhostMode::Off); }
 
 void OnMouseClick(bool inside) {
-    // Only Alt+M or the typing indicator enables routing. Clicking normal UI controls
+    // Only Shift+M or the typing indicator enables routing. Clicking normal UI controls
     // must not silently change where the next keystroke goes.
     if (!inside) ReleaseGrab();
 }

@@ -128,8 +128,7 @@ void EnableDpiAwareness() {
 // ---------------------------------------------------------------- daemon
 
 BOOL WINAPI ConsoleCtrlHandler(DWORD) {
-    HWND h = overlay::Hwnd();
-    if (h) PostMessageW(h, WM_CRONQ_QUIT, 0, 0);
+    app::RequestQuit();
     return TRUE;
 }
 
@@ -186,7 +185,7 @@ int RunDaemon(bool forceVisible) {
     SetConsoleCtrlHandler(ConsoleCtrlHandler, TRUE);
 
     if (!startVisible) {
-        Log("MAIN", "Cronq started in BACKGROUND mode (hidden). Press Alt+%c to show it, or run: cronq show",
+        Log("MAIN", "Cronq started in BACKGROUND mode (hidden). Press Shift+%c to show it, or run: cronq show",
             (char)toupper(cfg.toggleKey));
     }
 
@@ -298,9 +297,9 @@ int Help(const char* prog) {
     printf("  --kill, kill                  Kill running overlay daemon\n");
     printf("  --status, status              Query running overlay status\n");
     printf("  --snap, snap                  Capture screenshot (excluding overlay) to clipboard & disk\n");
-    printf("  --snap-wgc, snap-wgc          Temporary Windows 11 WGC screenshot test (Alt+O)\n");
-    printf("  --snap-wgc-window             Foreground-window WGC test (Alt+Shift+O)\n");
-    printf("  --mode [normal|overlay]       Set or toggle the typing target (Alt+M)\n");
+    printf("  --snap-wgc, snap-wgc          Temporary Windows 11 WGC screenshot test (Shift+O)\n");
+    printf("  --snap-wgc-window             Foreground-window WGC test (Ctrl+Shift+O)\n");
+    printf("  --mode [normal|overlay|shared] Set or toggle typing (Shift+M); shared sends to both apps\n");
     printf("  --ghost [on|off]              Set or toggle GHOST click-through mode\n");
     printf("  --app <name>                  Switch app view (home, chatgpt)\n");
     printf("  --back                        Navigate back in current app (or home if at start)\n");
@@ -381,8 +380,8 @@ int RunCli(const std::vector<std::string>& args) {
             std::string cmd = "MODE";
             if (i + 1 < args.size() && args[i + 1][0] != '-') {
                 std::string m = args[++i];
-                if (m != "normal" && m != "overlay") {
-                    fprintf(stderr, "Error: --mode expects normal or overlay.\n");
+                if (m != "normal" && m != "overlay" && m != "shared") {
+                    fprintf(stderr, "Error: --mode expects normal, overlay or shared.\n");
                     return 1;
                 }
                 cmd += " " + m;

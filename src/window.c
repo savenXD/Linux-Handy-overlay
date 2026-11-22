@@ -1739,7 +1739,11 @@ static gboolean save_and_prune_snap(GdkPixbuf *pb, const AppConfig *cfg) {
     }
     g_free(filepath);
 
-    /* Prune old files exceeding snap_keep_count */
+    /* Zero disables retention pruning. */
+    if (cfg->snap_keep_count == 0) {
+        g_free(dir_buf);
+        return saved;
+    }
     int keep_count = (cfg->snap_keep_count > 0) ? cfg->snap_keep_count : 20;
     GDir *dir = g_dir_open(dir_buf, 0, NULL);
     if (dir) {

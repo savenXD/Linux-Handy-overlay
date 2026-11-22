@@ -90,4 +90,18 @@ Launch `$env:ProgramFiles\Cronq\cronqw.exe`.
 1. Open an elevated Command Prompt (`cmd.exe` as Administrator).
 2. Bring the elevated window to the foreground.
 3. Notice that the Cronq overlay remains visible on top.
-4. Alt+X, Alt+G, and global hotkeys work even while interacting with the elevated window.
+4. Shift+X, Shift+G, and global hotkeys work even while interacting with the elevated window.
+
+## Secure desktop and driver limits
+
+UIAccess improves eligible interaction with elevated UI; the steps above are
+native acceptance criteria, not evidence that the unsigned development ZIP passed
+them. UIAccess alone does not move an ordinary window onto the lock/UAC desktop.
+Windows provides a separate registration/accommodation mechanism for accessibility
+applications on secure desktops, requiring a distinct implementation and lifecycle.
+Services are isolated from interactive UI, and a kernel driver does not provide
+a universal always-visible window. No such system changes are made automatically.
+
+References: [UIAccess](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-securityoverview),
+[accessibility registration](https://learn.microsoft.com/en-us/windows/win32/winauto/ease-of-access---assistive-technology-registration),
+[desktop isolation](https://learn.microsoft.com/en-us/windows/win32/winstation/desktops).

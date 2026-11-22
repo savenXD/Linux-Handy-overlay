@@ -63,11 +63,15 @@ int main(int argc, char** argv) {
     // 3. Out-of-range or malformed values are ignored (defaults stay).
     AppConfig bad;
     config::ParseInto("[General]\nwidth = 99999\nheight = abc\nmargin = -5\nopacity = 5\n[Snap]\nsnap_delay_ms = 10\n"
-                      "snap_keep_count = 0\n",
+                      "snap_keep_count = -1\n",
                       &bad);
     CHECK(bad.width == 360 && bad.height == 640 && bad.margin == 12 && bad.opacity == 1.0);
 
     CHECK(bad.snapDelayMs == 80 && bad.snapKeepCount == 20);
+
+    AppConfig unlimited;
+    config::ParseInto("[Snap]\nsnap_keep_count = 0\n", &unlimited);
+    CHECK(unlimited.snapKeepCount == 0);
 
     // 4. Comments and ChatGPT allowlist override.
     AppConfig q;

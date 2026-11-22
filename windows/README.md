@@ -1,12 +1,20 @@
-# Cronq v1.3.0 for Windows
+# Cronq v1.6.0 for Windows
 
-Cronq is a floating companion window shaped like a phone (default 360x640 pixels, rounded corners, dark theme) that stays visible on top of other software—including borderless-fullscreen apps and games—without ever stealing keyboard focus. It contains ChatGPT with persistent login sessions, clean screen captures (Snap) excluding the overlay, selected-text copy/paste, and input routing that preserves focus in the underlying app. The home screen centres the ChatGPT launcher, with four evenly spaced navigation controls.
+Cronq is a floating companion window shaped like a phone (nominal 360x640 pixels,
+fitted to the monitor work area) that stays above ordinary desktop and borderless-fullscreen
+windows without activating itself. It contains ChatGPT with persistent login sessions,
+Snap capture, experimental selected-text copy/paste, and input routing that preserves
+focus in the underlying app. Home is a compact error-page interface: double-click
+**recovery** to open ChatGPT. Four faint footer dots run Back, Home, Reset and Snap.
 
 The Windows release is a native C++17 implementation using Win32 and Microsoft Edge WebView2.
-Version 1.3.0 improves screenshot reliability and adds experimental monitor/window capture on Windows 11.
-Native Windows checks cover transparent text rendering, theme persistence, lock behavior, shortcuts,
-and docking across a restart. ChatGPT styling is tested with a local fixture; live site changes and
-application-specific behavior can still require adjustments. See [release notes](v1.3.0.md) and
+Version 1.6.0 moves Windows shortcuts from Alt to Shift and adds independent hook/raw
+keyboard collectors, bounded input queues, editor/session cancellation and safer
+window/IPC recovery. Windows foreground focus remains in the current app; shared
+input may reach both apps. The latest local run passed 24 CTest checks, 89 runtime
+assertions under Wine/Xephyr, and real Chromium editor-guard checks. Native WebView2
+typing and app-specific compatibility still require Windows acceptance. See
+[release notes](v1.6.0.md), [keyboard resilience](KEYBOARD_RESILIENCE.md) and
 [PARITY.md](PARITY.md) for evidence and limits.
 
 [Download the latest Windows installer](https://github.com/savenXD/Linux-Handy-overlay/releases/latest/download/cronq-setup.exe).
@@ -34,7 +42,9 @@ current CodeTantra target, preserved evidence, remaining task and native test pl
 | [Windows 11 capture review](CAPTURE_REVIEW_WINDOWS11.md) | Possible protection mechanisms and capture limits, distinguished from confirmed target findings |
 | [Parity and verification](PARITY.md) | Evidence and outstanding acceptance by feature |
 | [UIAccess](UIACCESS.md) | Optional signed build for elevated-app interaction; not a general screenshot-protection bypass |
-| [v1.3.0 notes](v1.3.0.md) | Released behavior and post-release screenshot issue notice |
+| [Windows interference audit](OVERLAY_INTERFERENCE_AUDIT.md) | Electron and native interference, implemented repairs, remedies and hard limits |
+| [Keyboard conflicts and recovery](KEYBOARD_RESILIENCE.md) | Hook failure analysis, fallback controls, diagnostics and native acceptance |
+| [v1.6.0 notes](v1.6.0.md) | Current release changes, shortcut migration, downloads and validation limits |
 | [Download frontend](../frontend/README.md) | Stable installer URL, release asset naming and download-gate checks |
 
 Earlier `v*.md` files and [phase handoff reports](../antigravity/00_START_HERE.md)
@@ -106,49 +116,52 @@ See [GOD_COPY.md](GOD_COPY.md) for the experimental selection reader, retained p
 
 ## Global Keyboard Shortcuts
 
-Most global shortcuts use **Alt + key**; experimental god-copy uses **Ctrl + Left Alt + C/V**. The focused application does not lose focus, and hotkeys are swallowed cleanly without opening menu bars.
+**Shift+letter combinations are reserved, including when typing capitals.**
+Most global shortcuts use **Shift + key**; experimental god-copy uses **Ctrl + Shift + C/V**. The focused application does not lose focus. Hook-handled shortcuts are swallowed;
+raw fallback shortcuts may also reach the underlying app.
 
-While the overlay is **hidden**, Ctrl+Left Alt+C/V, Alt+X, Alt+P, Alt+O, Alt+Shift+O, Alt+K and Alt+Shift+K belong to Cronq. The window-layout shortcuts
-(Alt+G/A/S/F/D/M/C/T and Alt+Left/Right) then reach your applications normally, so for example Alt+Left stays "Back" in your browser.
+While the overlay is **hidden**, Ctrl+Shift+C/V, Shift+X, Shift+P, Shift+O, Ctrl+Shift+O, Shift+K and Ctrl+Shift+K belong to Cronq. The window-layout shortcuts
+(Shift+G/A/S/F/D/M/C/T and Shift+Left/Right) then reach your applications normally, so for example Shift+Left keeps selecting text in your app.
+Shift+M remains active to release an existing hidden typing session.
 
 | Shortcut | Action | Configurable Key | Default |
 | --- | --- | --- | --- |
-| **Alt+X** | Toggle overlay visibility (Show / Hide) | `toggle_key` | `x` |
-| **Alt+G** | Toggle Ghost Mode (click-through transparency) | `ghost_key` | `g` |
-| **Alt+A** | Decrease overlay opacity by 10% (minimum 20%) | *fixed* | `a` |
-| **Alt+S** | Increase overlay opacity by 10% (maximum 100%) | *fixed* | `s` |
-| **Alt+F** | Toggle Fullscreen mode | *fixed* | `f` |
-| **Alt+D** | Reset to default size (360x640) and corner position | *fixed* | `d` |
-| **Alt+P** | Snap screenshot of the screen you are working on (clipboard, and `%LOCALAPPDATA%\cronq\snaps`) | `snap_key` | `p` |
-| **Alt+O** | **Temporary Windows 11 experiment:** WGC-only screenshot; Windows may display a capture border. Clipboard and `%LOCALAPPDATA%\cronq\snaps-wgc` | *fixed, temporary* | `o` |
-| **Alt+Shift+O** | **Temporary Windows 11 experiment:** direct foreground-window WGC capture; clipboard and `%LOCALAPPDATA%\cronq\snaps-wgc-window` | *fixed, temporary* | `Shift+o` |
-| **Alt+M** | Toggle typing target: normal app ⇄ overlay only | `mode_key` | `m` |
-| **Ctrl+Left Alt+C** | God-copy: independently read selected text, retain it, and attempt clipboard publication | *fixed, experimental* | `Ctrl+Alt+c` |
-| **Ctrl+Left Alt+V** | God-paste: send retained text without Ctrl+V; target acceptance must be checked | *fixed, experimental* | `Ctrl+Alt+v` |
-| **Alt+C** | Toggle minimal camouflage; press again to restore the previous Light/Dark mode | *fixed* | `c` |
-| **Alt+T** | Switch Light/Dark (black/white text), preserving camouflage on/off | *fixed* | `t` |
-| **Alt+Left Arrow** | Instantly dock bottom-left and save the corner for future launches | *fixed* | Left Arrow |
-| **Alt+Right Arrow** | Instantly dock bottom-right and save the corner for future launches | *fixed* | Right Arrow |
-| **Alt+K** | **Lock**: hide the overlay and disable every other Cronq shortcut. No confirmation. | *fixed* | `k` |
-| **Alt+K+X** | **Unlock** (hold Alt and K, then X, or X then K): shortcuts work again and the overlay reappears | *fixed* | `k`+`x` |
-| **Alt+Shift+K** | **Kill switch**: on-screen prompt; **Enter** confirms; **Esc**, any other key, or 15 s of no answer cancels. While hidden the prompt is invisible and expires after 5 s | *fixed* | `k` |
+| **Shift+X** | Toggle overlay visibility (Show / Hide) | `toggle_key` | `x` |
+| **Shift+G** | Toggle Ghost Mode (click-through transparency) | `ghost_key` | `g` |
+| **Shift+A** | Decrease overlay opacity by 10% (minimum 20%) | *fixed* | `a` |
+| **Shift+S** | Increase overlay opacity by 10% (maximum 100%) | *fixed* | `s` |
+| **Shift+F** | Toggle Fullscreen mode | *fixed* | `f` |
+| **Shift+D** | Reset to default size (360x640) and corner position | *fixed* | `d` |
+| **Shift+P** | Snap screenshot of the screen you are working on (clipboard, and `%LOCALAPPDATA%\cronq\snaps`) | `snap_key` | `p` |
+| **Shift+O** | **Temporary Windows 11 experiment:** WGC-only screenshot; Windows may display a capture border. Clipboard and `%LOCALAPPDATA%\cronq\snaps-wgc` | *fixed, temporary* | `o` |
+| **Ctrl+Shift+O** | **Temporary Windows 11 experiment:** direct foreground-window WGC capture; clipboard and `%LOCALAPPDATA%\cronq\snaps-wgc-window` | *fixed, temporary* | `Ctrl+Shift+o` |
+| **Shift+M** | Toggle typing target: normal app ⇄ overlay (exclusive or shared) | `mode_key` | `m` |
+| **Ctrl+Shift+C** | God-copy: independently read selected text, retain it, and attempt clipboard publication | *fixed, experimental* | `Ctrl+Shift+c` |
+| **Ctrl+Shift+V** | God-paste: send retained text without Ctrl+V; target acceptance must be checked | *fixed, experimental* | `Ctrl+Shift+v` |
+| **Shift+C** | Toggle minimal camouflage; press again to restore the previous Light/Dark mode | *fixed* | `c` |
+| **Shift+T** | Switch Light/Dark (black/white text), preserving camouflage on/off | *fixed* | `t` |
+| **Shift+Left Arrow** | Instantly dock bottom-left and save the corner for future launches | *fixed* | Left Arrow |
+| **Shift+Right Arrow** | Instantly dock bottom-right and save the corner for future launches | *fixed* | Right Arrow |
+| **Shift+K** | **Lock**: hide the overlay and disable every other Cronq shortcut. No confirmation. | *fixed* | `k` |
+| **Shift+K+X** | **Unlock** (hold Shift and K, then X, or X then K): shortcuts work again and the overlay reappears | *fixed* | `k`+`x` |
+| **Ctrl+Shift+K** | **Kill switch**: on-screen prompt; **Enter** confirms; **Esc**, any other key, or 15 s of no answer cancels. While hidden the prompt is invisible and expires after 5 s | *fixed* | `k` |
 
 Screenshots use GPU desktop duplication with a GDI compatibility fallback. Entirely black captures,
 protected content and inaccessible desktops produce an error instead of publishing a black image.
 Clipboard and disk failures are reported separately. See [screenshot reliability and native tests](SCREENSHOTS.md).
 
-Alt+O runs **Windows Graphics Capture only**, without falling back to DXGI/GDI. It works while Cronq
-is hidden and is disabled by Alt+K. Normal Alt+P and the camera button keep their existing behavior.
+Shift+O runs **Windows Graphics Capture only**, without falling back to DXGI/GDI. It works while Cronq
+is hidden and is disabled by Shift+K. Normal Shift+P and the camera button keep their existing behavior.
 The O key is reserved for this experiment even if a configured shortcut also uses O. CLI equivalent:
 `cronq snap-wgc`. The latest experimental file is `%LOCALAPPDATA%\cronq\latest_snap_wgc.png`.
-Alt+Shift+O selects the external foreground window when pressed and uses its actual WGC dimensions.
+Ctrl+Shift+O selects the external foreground window when pressed and uses its actual WGC dimensions.
 Its CLI equivalent is `cronq snap-wgc-window`, with latest image `latest_snap_wgc_window.png`.
 WGC chooses the target display's GPU where available and rebuilds the capture session once after device loss.
 Both experimental modes still contain the foreground-affinity early exit. Their
 failure alone does not show that WGC returned black pixels. The proposed raw-frame
 diagnostic mode and researched in-process protection reset are not in this release.
 
-### Kill switch (Alt+Shift+K)
+### Kill switch (Ctrl+Shift+K)
 On **Enter**, Cronq quits and a detached native cleanup (a copy of `cronqw.exe` run from `%TEMP%` with `--purge`;
 no PowerShell, so it also works where scripts are blocked) removes:
 all Cronq processes (including the supervisor and WebView2 helpers), the autostart Run entries, Startup-folder,
@@ -162,9 +175,35 @@ Lock state is not saved: restarting Cronq starts unlocked.
 
 ## Typing target
 
-Typing always starts in your normal app. Press **Alt+M** to route keystrokes only to the visible overlay; its status ball glows green. Press **Alt+M** again to return to normal typing (gray ball). Clicking the ball performs the same toggle. No mirroring option remains.
+If shortcuts stop responding while mouse controls still work, use the Cronq
+notification-area icon: **left-click** shows/hides; **right-click** releases typing,
+retries keyboard hooks and shows the controls. It respects Shift+K lock. This Shell
+icon may be visible in recordings. Cronq also reserves show/hide with Windows and
+checks for missed keyboard delivery. `cronq status` reports `KEYBOARD`,
+`RAW_MONITOR` and `TOGGLE_FALLBACK`; missed hook input retains the selected field and switches to shared typing.
+The first missed key is forwarded through raw input; the amber dot means both apps
+may receive typing. Use `cronq --mode shared` to select this directly. See [the implementation and limits](KEYBOARD_RESILIENCE.md).
 
-Windows foreground focus stays in the original app. ChatGPT's selected editor, or its composer if no editor is selected, receives DOM focus inside the existing non-activating view. Sign-in fields are supported as well. The indicator is visible in all appearances, including Camouflage, and the window dimensions do not change. Alt+X preserves typing in the selected field while hidden, with no idle timeout. Outside clicks (including through the hidden overlay), Alt+M, lock, reset and sleep release routing. Hidden or locked overlays cannot start a new capture. Enabling ghost mode sets opacity to 50%; opacity shortcuts remain available. `cronq --mode normal` / `cronq --mode overlay` set the target; `cronq --mode` toggles it. Old `default_key_mode` settings are ignored.
+Typing always starts in your normal app. Press **Shift+M** to route keystrokes to the visible overlay; its status ball glows green for exclusive input and amber
+for shared fallback. If the hook misses a key, raw input keeps typing available
+in the selected field while the normal app may receive the same keys. Press **Shift+M** again to return to normal typing (gray ball). Clicking the ball performs the same toggle. `cronq --mode shared` explicitly enables typing in both apps.
+
+Windows foreground focus stays in the original app. ChatGPT's selected editor, or its composer if no editor is selected, receives DOM focus inside the existing non-activating view. Top-document sign-in fields are supported as well; active iframe or shadow-root editors pause binding. The indicator is visible in all appearances, including Camouflage, and the window dimensions do not change. Shift+X preserves the typing session while hidden, with no session idle timeout. Individual queued events still expire after two seconds. Outside clicks (including through the hidden overlay), Shift+M, lock, reset and sleep release routing. Hidden or locked overlays cannot start a new capture. Enabling ghost mode sets opacity to 50%; opacity shortcuts remain available. `cronq --mode normal` / `cronq --mode overlay` set the target; `cronq --mode` toggles it. Old `default_key_mode` settings are ignored.
+
+Each keyboard collector has its own 4096-event queue, so a paused hook collector
+does not stop raw collection, and vice versa. Correlated browser input has a separate
+4096-event queue and a two-second age limit. Typing release/reselection, navigation,
+controller changes and detected editor changes discard old work. Browser delivery
+checks its editor binding and completes one event before rebinding. No focus-taking
+fallback is used. `cronq status` reports `RAW_WORKER`, `INPUT_PENDING` and
+`INPUT_DROPPED`; counters describe routing, not proof that a page inserted text.
+
+The UI owns a separate registered Shift+X fallback and monitors both workers.
+Confirmed exited workers restart independently; a live stalled thread is never
+replaced concurrently. Windows can still restrict registered chords and desktop
+access. Lock/UAC support would require a separate supported accessibility design;
+administrator privileges alone do not make the current browser window universal.
+See [the interference audit](OVERLAY_INTERFERENCE_AUDIT.md) and [UIAccess](UIACCESS.md).
 
 ## Mouse Controls
 
@@ -182,7 +221,7 @@ recorders, so Cronq turns them off: no right-click menu, DevTools, browser short
 autofill or password-save bubbles, site permission prompts (they are denied; ChatGPT may read the
 clipboard), alert/confirm dialogs (dismissed), download bubble (files still go to Downloads) or `title`
 tooltips. Still visible to recorders: native `<select>` dropdown lists on websites, and the Windows file
-picker (ChatGPT "Attach file"). Paste an image or Snap (Alt+P) instead of attaching.
+picker (ChatGPT "Attach file"). Paste an image or Snap (Shift+P) instead of attaching.
 
 ### Appearance: Dark, Light and Camouflage
 
@@ -193,17 +232,17 @@ This applies to the home screen, controls, and ChatGPT inside Cronq. It does not
 the theme of standalone applications outside Cronq.
 
 Light uses white surfaces and dark text. Camouflage removes the background, showing the window
-underneath with text and icons on top. **Alt+T** changes black text to white text and back while keeping
+underneath with text and icons on top. **Shift+T** changes black text to white text and back while keeping
 the background transparent. Windows color-key transparency removes the Light or Dark canvas.
 White pixels in images (black-text mode), or black pixels (white-text mode), also become transparent.
 Background pixels pass mouse clicks through; click the visible message placeholder to type, or use
-Alt+C to restore normal controls. It does not sample, capture, save, or upload the screen.
+Shift+C to restore normal controls. It does not sample, capture, save, or upload the screen.
 
 In Camouflage, Cronq hides its border, header, footer, labels and window controls. Home
 keeps only clickable app icons. ChatGPT uses a transparent background with black or white conversation text and
 a message field; its sidebar, header, footer, avatars and message action buttons are hidden.
-The message field and send action remain usable. **Alt+C** switches Camouflage on and off, restoring
-the selected Light or Dark appearance with all controls. The normal lock (Alt+K) disables both Alt+C and Alt+T.
+The message field and send action remain usable. **Shift+C** switches Camouflage on and off, restoring
+the selected Light or Dark appearance with all controls. The normal lock (Shift+K) disables both Shift+C and Shift+T.
 
 ChatGPT receives local appearance overrides, including on navigation.
 These overrides do not change your account's saved appearance preference. Changes to ChatGPT's page
@@ -285,7 +324,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File windows/installer/uninstall.
 ### What Cronq CAN do on Windows:
 - **Stay on top:** Uses a guarded topmost watcher for borderless-fullscreen apps and other topmost windows. Test your games on Windows; exclusive fullscreen is unsupported.
 - **Focus preservation:** Uses non-activating windows and restores external focus if a child view activates. Native WebView2 interactions still need Windows verification.
-- **Clean screenshot captures:** Uses Windows Display Affinity (`WDA_EXCLUDEFROMCAPTURE`) so screenshots captured via Alt+P or `--snap` do not contain the overlay window.
+- **Clean screenshot captures:** Uses Windows Display Affinity (`WDA_EXCLUDEFROMCAPTURE`) so screenshots captured via Shift+P or `--snap` do not contain the overlay window.
 - **Crash supervision:** `cronqw.exe --supervise` (used by autostart, the Start Menu shortcut and setup) restarts the overlay after an unexpected fault: after 2 s, then backing off 4, 8 ... up to 60 s if it keeps failing, and it stops when a restart cannot help. Restarts come back hidden. History goes to `crash.log`; a fault also writes `crash-<timestamp>-<pid>.log` (exception, module offset, x64 registers) and a small `.dmp` minidump (newest 3 kept). WebView2 failures recover the same way, and a WebView2 runtime that fails to start is retried automatically.
 - **Lightweight while hidden:** the system-wide mouse hook is removed, web views are throttled (ChatGPT can finish an answer) and the stay-on-top watcher stops.
 - **Private logs:** `cronq.log` records hosts, not full URLs, never other apps' window titles or typed text, and rotates at 2 MB while running.
@@ -307,7 +346,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File windows/installer/uninstall.
 | Overlay does not appear | Background mode or port conflict | Run `cronq show` or inspect live output with `cronq.exe --daemon` |
 | `WebView2 unavailable` error in log | Microsoft Edge WebView2 runtime missing | Run the installer setup or download runtime from Microsoft: `https://go.microsoft.com/fwlink/p/?LinkId=2124703` |
 | Text not typed into target app | Target app is running as Administrator | Run target as normal user or follow `windows/UIACCESS.md` to enable UIAccess build |
-| Ghost mode clicks hitting overlay | Click-through disabled | Press **Alt+G** to enable transparent click-through mode |
+| Ghost mode clicks hitting overlay | Click-through disabled | Press **Shift+G** to enable transparent click-through mode |
 | Deepak's focus app cannot be captured | Exact mechanism unknown; our foreground-affinity precheck may also stop capture before an API runs | Issue open. Preserve the exact error and matching `cronq.log` entry; follow [the investigation record](SCREENSHOT_INVESTIGATION.md). No implemented bypass is available. |
 | Latest screenshot appears unchanged after an error | Failed capture preserves the last successful file and clipboard | Check timestamp and logs; `latest_snap.png`, `latest_snap_wgc.png` and `latest_snap_wgc_window.png` are separate success indexes |
 | Antivirus false positive warning | Unsigned executable heuristic | Releases are not code-signed. Check the download against `SHA256SUMS.txt` on the release page (`cronq update` does this automatically) |
@@ -315,6 +354,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File windows/installer/uninstall.
 ---
 
 ## Automated verification
+
+The v1.6.0 local x64 WebView2-enabled cross-build passed, along with 24 CTests and
+89 runtime assertions on an isolated Wine/Xephyr desktop. Real Chromium tests cover
+editor changes, rebinding, detached nodes, contenteditable/beforeinput and unbound
+frames. Some host-connected Wine runs had intermittent external-editor failures;
+one diagnostic run showed a held Alt state in the receiver. The full suite passed
+on Xvfb-backed Xephyr. The observations remain documented in
+[the audit](OVERLAY_INTERFERENCE_AUDIT.md). These checks do not certify
+native WebView2 text insertion, physical layouts/IME, elevated apps or the unnamed
+conflicting application.
 
 Native WebView2 regression (run separately from CTest; opens a window and deliberately crashes only its own WebView2 processes):
 
@@ -334,7 +383,7 @@ From Linux, with llvm-mingw, Wine, Xephyr, Python 3 and X11 tools installed:
 
 ```bash
 windows/scripts/build-mingw.sh
-windows/scripts/wine-smoke.sh
+xvfb-run -a windows/scripts/wine-smoke.sh  # isolated parent display; requires Xvfb
 windows/scripts/wine-soak.sh             # full 30-minute run
 ```
 
@@ -358,30 +407,30 @@ broader port is separate. These steps cover paths Wine cannot establish.
    (`cronq.exe`, `cronqw.exe`, `WebView2Loader.dll`, `ui/`). Upgrade while Cronq is running. Select/deselect
    autostart on an upgrade and verify the Run entry follows the selection. With WebView2 absent, verify
    Evergreen installation and useful fallback instructions if the download fails.
-2. **Autostart and recovery.** Sign out/in: Cronq starts hidden; Alt+X shows it. Under `--supervise`, terminate
+2. **Autostart and recovery.** Sign out/in: Cronq starts hidden; Shift+X shows it. Under `--supervise`, terminate
    the daemon and verify restart plus `crash.log`. `cronq kill` must stop it without a restart loop.
 3. **Focus.** Keep Notepad focused while clicking all overlay controls, links, inputs, drag/resize borders,
    and an OAuth popup. Notepad retains OS focus. Repeat over a browser, IDE and borderless game.
-4. **Hotkeys.** Exercise Alt+X/G/A/S/F/D/P/M, configurable letters, held-key repeats, and Ctrl+Alt chords.
-   Verify fullscreen restores the previous rectangle and the underlying app's Alt menu stays closed.
+4. **Hotkeys.** Exercise Shift+X/G/A/S/F/D/P/M, configurable letters, held-key repeats, and Ctrl+Shift chords.
+   Verify fullscreen restores the previous rectangle and each chord runs once per physical press.
 5. **Geometry and DPI.** Test all corners, taskbars on each edge, 100/150/200% scaling, mixed-DPI dragging,
    negative monitor coordinates, unplug/reconnect and an out-of-range monitor index (falls back to primary).
 6. **ChatGPT navigation.** Switch between Home and ChatGPT, use Back and CLI reload, and verify the unavailable-runtime fallback.
 7. **ChatGPT and OAuth.** Sign in using Google/Microsoft; complete internal popups, type in them, close them,
    navigate between providers, restart Cronq and verify the login persists. Check redirects against the allowlist.
-8. **Typing target.** Keep Notepad and its editor focused. Press Alt+M: the top indicator glows green and letters, modifiers, editing keys and clipboard shortcuts go only to ChatGPT. Notepad keeps Windows foreground/input focus and receives no routed typing. Press Alt+M again: the indicator is gray and typing resumes in Notepad. Holding the shortcut must toggle once per press.
-9. **Return to normal.** Clicking overlay controls alone must not enable routing. Hiding preserves the selected field and overlay-only typing without an idle timeout. Clicking outside, Alt+M, resetting, locking or sleeping returns to normal. Verify no stuck keys when toggling while a key is held. The indicator remains visible in Camouflage; other window controls stay hidden there.
+8. **Typing target.** Keep Notepad and its editor focused. Press Shift+M: the top indicator glows green and letters, modifiers, editing keys and clipboard shortcuts go only to ChatGPT. Notepad keeps Windows foreground/input focus and receives no routed typing. Press Shift+M again: the indicator is gray and typing resumes in Notepad. Holding the shortcut must toggle once per press.
+9. **Return to normal.** Clicking overlay controls alone must not enable routing. Hiding preserves the selected field and overlay-only typing without an idle timeout. Clicking outside, Shift+M, resetting, locking or sleeping returns to normal. Verify no stuck keys when toggling while a key is held. The indicator remains visible in Camouflage; other window controls stay hidden there.
 10. **Clipboard shield.** Ctrl+A/C/X/V act on the overlay while routed. After a Snap, copy ordinary text:
     Ctrl+V must paste that text rather than an old screenshot. Test clipboard images from Paint and Snipping Tool.
 11. **Screenshot.** Capture visible/hidden and solid/click-through overlays, primary/all screens, and rapid
     consecutive captures. The overlay is excluded and OS focus stays external. Paste into Paint and inspect
     both saved PNG and `latest_snap.png`. With default retention, 25 captures leave the newest 20 files.
-    On Windows 11 also test Alt+O and Alt+Shift+O and their separate output indexes.
+    On Windows 11 also test Shift+O and Ctrl+Shift+O and their separate output indexes.
     Follow [SCREENSHOTS.md](SCREENSHOTS.md) for native GPU fixtures. For Deepak's app,
     follow the [open investigation](SCREENSHOT_INVESTIGATION.md#next-work-in-order);
     neither an explanatory restriction error nor an old PNG counts as a successful capture.
 12. **God-copy/paste.** Run `god_copy_runtime_test.exe`; follow [GOD_COPY.md](GOD_COPY.md) for native selection and retained-paste acceptance.
-13. **Available tools.** Home exposes ChatGPT with two inert reserved slots; no standalone browsing or automated typing controls are present. Alt+W reaches the underlying application.
+13. **Available tools.** Home exposes ChatGPT with two inert reserved slots; no standalone browsing or automated typing controls are present. Shift+W reaches the underlying application.
 14. **Configuration.** Verify appearance, corner, input and screenshot settings persist. Use `[ChatGPT] allowlist` for authentication/navigation hosts. Existing `[Browser] chatgpt_allowlist` is read only as a migration fallback; other obsolete feature settings are ignored.
 15. **Privileges.** Normal build rejects an elevated target with a useful toast. If needed, build, sign and
     install the optional UIAccess variant following [UIACCESS.md](UIACCESS.md), then test elevated targets.

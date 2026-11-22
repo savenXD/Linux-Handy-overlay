@@ -21,6 +21,8 @@ void Show();
 void Hide();
 void Toggle();
 bool IsVisible();
+// Reconcile native state with the user's show/hide intent, without activation.
+void ReconcileNativeState();
 
 void Reposition();
 void DockBottom(bool right); // instant bottom corner on the configured display, saved for the next launch

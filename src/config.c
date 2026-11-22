@@ -187,7 +187,7 @@ static void load_from_key_file(GKeyFile *kf, AppConfig *cfg) {
     g_clear_error(&err);
 
     int keep = g_key_file_get_integer(kf, "Snap", "snap_keep_count", &err);
-    if (!err && keep >= 1 && keep <= 500) {
+    if (!err && keep >= 0 && keep <= 500) {
         cfg->snap_keep_count = keep;
     }
     g_clear_error(&err);

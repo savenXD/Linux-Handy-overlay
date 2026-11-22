@@ -1,8 +1,10 @@
-# Cronq shared behavior — 1.4.1
+# Cronq shared behavior — 1.6.0
 
 The Linux implementation (`src/`, GTK/WebKitGTK/X11) and Windows implementation
 (`windows/`, Win32/WebView2) share this contract. Linux exclusions requested by the
 owner are listed explicitly below. Both VERSION files must match.
+The Alt notation describes Linux; the Windows override at the end defines Shift
+shortcuts, shared input and bounded nonactivating delivery.
 
 ## Apps and typing
 
@@ -84,7 +86,7 @@ with a 3-second Linux cooldown (Windows also backs off persistent shell competit
 Alt+P hides the overlay during capture, restores prior visibility, copies PNG-compatible
 image data to the clipboard and optionally saves `snaps/snap-*.png` in Cronq's data
 folder. Monitor scope selects the active desktop app's monitor, fallback primary;
-`all` captures the desktop. Retention is configured with `snap_keep_count` (default20).
+`all` captures the desktop. Retention is configured with `snap_keep_count` (default 20; 0 keeps all screenshots).
 All-black/failed capture leaves the clipboard and previous files unchanged and shows
 failure. Linux uses X11 root pixels; Windows prefers DXGI with GDI fallback.
 
@@ -136,3 +138,35 @@ Linux retains its diagnostic IPC for theme, capture guard, locking and prompt ca
   platform-specific acceptance; do not claim that no other software can detect routing.
 - Native WebKitGTK and WebView2 OAuth, upload/file-picker behavior, capture APIs and
   DPI behavior require verification on their actual desktop environments.
+
+## Windows input override (2026-11-22)
+
+Windows uses Shift wherever the shared Linux bindings above use Alt. Former
+Alt+Shift chords use Ctrl+Shift; God-copy/paste use Ctrl+Shift+C/V. Shift+X is
+global show/hide, Shift+M toggles typing, Shift+K locks, Shift+K+X unlocks, and
+Ctrl+Shift+K opens the destructive prompt. Physical Alt input and OS shortcuts
+retain their ordinary meaning. Shift+letter combinations are reserved shortcuts
+while eligible, so those capital letters can trigger actions.
+
+Windows prefers exclusive overlay typing. If a raw keyboard transition reaches
+Cronq without a corresponding hook transition, it keeps the selected field and
+uses shared input, including the first missed key. Hook/raw/OS observations are
+correlated to avoid duplicate text and actions. Recovery stays shared until typing
+is released and explicitly enabled again. `MODE shared` explicitly selects shared
+input. The amber typing indicator and `TYPING=SHARED GRAB=SHARED` identify it.
+Normal mode, outside clicks, lock, ghost mode and sleep still release routing;
+hiding retains it. The raw sink also recognizes shortcuts while hidden.
+
+Hook and raw collection use independent threads and bounded 4096-event queues.
+Correlated browser delivery has its own 4096-event queue; events expire after two
+seconds. Typing sessions, navigation/controllers and detected editor changes discard
+old work. Browser delivery validates its editor binding and waits for completion
+before rebinding. Top-document editors are supported; active iframe/shadow-root
+editors pause binding. No OS focus-taking fallback is added. Confirmed exited
+collectors restart independently; live stalled workers are not replaced concurrently.
+The UI-owned registered show/hide fallback requires an available OS chord and
+responsive UI. Diagnostics report RAW_WORKER, INPUT_PENDING and INPUT_DROPPED
+without retaining typed content; accepted routing is not proof of rendered text.
+
+No keyboard route promises access across secure desktops or keyboard-driver
+restrictions. Mouse tray controls remain an independent recovery route.

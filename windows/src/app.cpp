@@ -4,6 +4,7 @@
 #include "chat_view.h"
 #include "hotkey.h"
 #include "input.h"
+#include "input_delivery.h"
 #include "ipc.h"
 #include "overlay.h"
 #include "snap.h"
@@ -18,11 +19,18 @@ namespace app {
 
 namespace {
 
+volatile LONG g_quitRequested = 0;
+
 bool StartsWith(const std::string& s, const char* prefix) {
     return s.compare(0, strlen(prefix), prefix) == 0;
 }
 
 }  // namespace
+
+void RequestQuit() {
+    InterlockedExchange(&g_quitRequested, 1);
+    PostMessageW(overlay::Hwnd(), WM_CRONQ_QUIT, 0, 0);
+}
 
 std::string HandleCommand(const std::string& rawLine) {
     const std::string line = Trim(rawLine);
@@ -36,11 +44,13 @@ std::string HandleCommand(const std::string& rawLine) {
         overlay::Hide();
     } else if (EqNoCase(line, "KILL") || EqNoCase(line, "QUIT") || EqNoCase(line, "EXIT")) {
         Log("MAIN", "Termination requested via IPC.");
-        PostMessageW(overlay::Hwnd(), WM_CRONQ_QUIT, 0, 0);  // reply first, quit after the reply is queued
+        RequestQuit();  // reply first, quit after the reply is queued
     } else if (EqNoCase(line, "MODE normal")) {
         input::ReleaseGrab();
     } else if (EqNoCase(line, "MODE overlay")) {
         input::SetTypingTarget(input::TypingTarget::Overlay);
+    } else if (EqNoCase(line, "MODE shared")) {
+        input::SetSharedTypingTarget();
     } else if (EqNoCase(line, "MODE")) {
         input::ToggleTypingTarget();
     } else if (EqNoCase(line, "GHOST on")) {
@@ -98,16 +108,29 @@ std::string HandleCommand(const std::string& rawLine) {
         hotkey::ReloadKeys();
         theme::Reload();
     } else if (EqNoCase(line, "STATUS")) {
-        char buf[256];
-        snprintf(buf, sizeof(buf), "MODE=%s TARGET=%s GHOST=%s GRAB=%s VISIBLE=%s APP=%s LOCKED=%s APPEARANCE=%d\n",
+        char buf[768];
+        snprintf(buf, sizeof(buf), "MODE=%s TARGET=%s GHOST=%s GRAB=%s VISIBLE=%s APP=%s LOCKED=%s APPEARANCE=%d KEYBOARD=%s RAW_MONITOR=%s TOGGLE_FALLBACK=%s TYPING=%s KEY_EVENTS=%ld RAW_KEY_EVENTS=%ld NATIVE_VISIBLE=%s MINIMIZED=%s ENABLED=%s INPUT_WORKER=%s KEY_QUEUE_ERRORS=%ld RAW_WORKER=%s INPUT_PENDING=%u INPUT_DROPPED=%llu\n",
                  input::GetTypingTarget() == input::TypingTarget::Overlay ? "OVERLAY" : "NORMAL",
                  input::GetTypingTarget() == input::TypingTarget::Overlay ? "OVERLAY" : "NONE",
                  input::GetGhostMode() == input::GhostMode::On ? "GHOST" : "SOLID",
                  input::GetGrabStatus() == input::GrabStatus::Active
                      ? "ACTIVE"
-                     : (input::GetGrabStatus() == input::GrabStatus::Failed ? "FAILED" : "NONE"),
+                     : (input::GetGrabStatus() == input::GrabStatus::Shared ? "SHARED" :
+                        input::GetGrabStatus() == input::GrabStatus::Failed ? "FAILED" : "NONE"),
                  overlay::IsVisible() ? "TRUE" : "FALSE", overlay::CurrentApp(),
-                 hotkey::IsLocked() ? "TRUE" : "FALSE", theme::Mode());
+                 hotkey::IsLocked() ? "TRUE" : "FALSE", theme::Mode(),
+                 hotkey::IsHookInstalled() ? "READY" : "UNRESPONSIVE",
+                 hotkey::IsRawMonitorAvailable() ? "TRUE" : "FALSE",
+                 hotkey::IsToggleFallbackAvailable() ? "TRUE" : "FALSE",
+                 input::GetTypingTarget() == input::TypingTarget::None ? "NORMAL" :
+                 (!hotkey::IsHookInstalled() && !hotkey::IsRawMonitorAvailable()) ? "UNAVAILABLE" :
+                 hotkey::IsSharedTyping() ? "SHARED" : "EXCLUSIVE",
+                 hotkey::ForwardedKeyDowns(), hotkey::RawForwardedKeyDowns(),
+                 IsWindowVisible(overlay::Hwnd()) ? "TRUE" : "FALSE",
+                 IsIconic(overlay::Hwnd()) ? "TRUE" : "FALSE",
+                 IsWindowEnabled(overlay::Hwnd()) ? "TRUE" : "FALSE",
+                 hotkey::IsWorkerResponsive() ? "RESPONSIVE" : "STALLED", hotkey::EnqueueFailures(),hotkey::IsRawWorkerResponsive()?"RESPONSIVE":"STALLED",
+                 input_delivery::Pending(),static_cast<unsigned long long>(input_delivery::Dropped()));
         resp = buf;
     } else {
         resp = "UNKNOWN_COMMAND\n";
@@ -117,23 +140,29 @@ std::string HandleCommand(const std::string& rawLine) {
 
 LRESULT OnAppMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
+        case WM_CRONQ_INPUT_DRAIN:
+            hotkey::DrainInput();
+            return 0;
         case WM_CRONQ_INPUT_STATE:
-            if (!hotkey::IsHookInstalled()) input::ReleaseGrab();
+            // Do not lose a failure notification if a later callback has already
+            // recovered the hook by the time the UI drains this queue.
+            if (wParam || !hotkey::IsHookInstalled()) input::OnKeyboardUnavailable();
             overlay::QueueDraw();
             return 0;
         case WM_CRONQ_IPC: {
-            ipc::Request* r = reinterpret_cast<ipc::Request*>(wParam);
+            ipc::Request* r = ipc::TakeRequest(wParam);
+            if (!r) return 0;
             r->response = HandleCommand(r->line);
             SetEvent(r->done);
             ipc::Release(r);
             return 0;
         }
-        case WM_CRONQ_HOTKEY:
-            hotkey::Dispatch((hotkey::Id)wParam, reinterpret_cast<HWND>(lParam));
+        case WM_CRONQ_HOTKEY: {
+            hotkey::Id action;
+            HWND source = nullptr;
+            if (hotkey::TakeAction(wParam, &action, &source)) hotkey::Dispatch(action, source);
             return 0;
-        case WM_CRONQ_ALTFIX:
-            hotkey::InjectAltSuppressor();
-            return 0;
+        }
         case WM_CRONQ_CLICK: {
             bool inside = wParam != 0;
             if (inside) {
@@ -147,14 +176,13 @@ LRESULT OnAppMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             return 0;
         }
         case WM_CRONQ_KEY:
-            if (input::GetTypingTarget() == input::TypingTarget::Overlay || !(lParam & 1))
-                chat_view::DispatchKeyEvent(wParam, lParam);
+            // Keystrokes now arrive only through the owned ingress queues.
             return 0;
         case WM_CRONQ_CLIPBOARD:
-            if (input::GetTypingTarget() == input::TypingTarget::Overlay || !(lParam & 1))
-                chat_view::DispatchClipboardAction(wParam, lParam);
+            // Ignore foreign/legacy unowned keyboard payloads.
             return 0;
         case WM_CRONQ_QUIT:
+            if (!InterlockedExchange(&g_quitRequested, 0)) return 0;
             Log("MAIN", "Shutdown requested.");
             PostQuitMessage(0);
             return 0;

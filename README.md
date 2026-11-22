@@ -1,10 +1,17 @@
 # 📱 Cronq
 
-**A tiny phone-shaped window that floats on top of everything — even fullscreen apps — and never steals your typing focus.**
+**A compact phone-shaped window that stays above desktop and borderless-fullscreen apps while keeping keyboard focus in your current app.**
 
 ![Cronq floating over a fullscreen browser](assets/screenshot.png)
 
 *Cronq (bottom-left) open on top of a fullscreen browser page. The page behind it keeps keyboard focus.*
+
+**New in v1.6.0:** Windows shortcuts use **Shift** instead of Alt, with **Ctrl+Shift**
+replacing former Alt+Shift chords. Independent keyboard collectors and bounded input
+buffering improve recovery from brief stalls without activating the overlay. Old
+queued keys are discarded when the typing session or editor changes. Both platforms
+support `snap_keep_count = 0` to keep every saved screenshot.
+See the [release notes](windows/v1.6.0.md).
 
 ---
 
@@ -26,7 +33,7 @@ No admin rights needed. The installer downloads the Microsoft Edge WebView2 runt
 1. Open the [latest release](https://github.com/savenXD/Linux-Handy-overlay/releases/latest).
 2. Download **`cronq-setup.exe`** and double-click it.
 3. If Windows SmartScreen warns you (the build is unsigned), click **More info → Run anyway**.
-4. Open a new terminal and type `cronq`, or press **Alt + X** after it starts.
+4. Open a new terminal and type `cronq`, or press **Shift + X** after it starts.
 
 Prefer one command? In PowerShell:
 ```powershell
@@ -90,7 +97,26 @@ make && make install
 
 ---
 
-## Features and shortcuts — 1.5.0
+## Features and shortcuts — 1.6.0
+
+Windows uses **Shift** in place of Alt below, and **Ctrl+Shift** for the
+Alt+Shift chords. Windows typing falls back to shared input when exclusive routing
+fails; its amber indicator means both apps can receive typing. See
+[Windows keyboard recovery](windows/KEYBOARD_RESILIENCE.md). The table below
+retains the Linux bindings.
+
+| Common Windows shortcut | Action |
+| --- | --- |
+| Shift+X | Show / hide |
+| Shift+M | Normal app / overlay typing |
+| Shift+K / Shift+K+X | Lock / unlock |
+| Ctrl+Shift+C / Ctrl+Shift+V | Experimental God-copy / God-paste |
+| Ctrl+Shift+K | Destructive uninstall confirmation |
+
+Shift+letter combinations are reserved while the corresponding action is eligible,
+including when typing capitals. Gray means normal typing, green means exclusive
+overlay typing, and amber means shared typing. Shared input can reach both apps.
+The fallback keeps Windows focus in the current app.
 
 Cronq contains Home and ChatGPT with a saved login. The standalone Browser and Ghost
 Typer are removed; Home looks like a compact “page unavailable” error. Double-click **recovery** in the message to open ChatGPT. Mouse click-through (Alt+G) stays.
@@ -175,6 +201,7 @@ mode = 2
 snap_scope = monitor
 snap_delay_ms = 80
 snap_save = true
+# Set to 0 to keep all screenshots
 snap_keep_count = 20
 ```
 
@@ -191,6 +218,12 @@ in the normal app, but X11 clients can detect grab notifications; held keys acro
 a toggle, complex IMEs and raw-input games need desktop-specific testing.
 Windows uses WebView2 and its native capture/input APIs. Live login/file upload,
 protected capture and secure/elevated apps require actual platform testing.
+Input queues expire after two seconds and discard work at recipient changes.
+Browser binding currently supports top-document editors; iframe/shadow-root editors
+pause binding. Lock/UAC desktops and exclusive fullscreen are separate Windows
+boundaries; this release does not promise visibility or shortcuts over every
+program or install a driver, service or signed UIAccess build. See the
+[interference audit](windows/OVERLAY_INTERFERENCE_AUDIT.md).
 
 Build Linux with `make`. `make test` runs real WebKitGTK/X11 tests on a disposable
 Xephyr display/profile, plus CLI, screenshot, crash and updater checks. Test

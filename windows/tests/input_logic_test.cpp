@@ -59,7 +59,7 @@ int main() {
         CHECK(!r2.hotkey && !r2.swallow && !r2.repeat);
         h.hotkey = true;
         CHECK(s.Key('Y', true, h).hotkey);
-        CHECK(s.Key('Y', true, h).hotkey);  // held Alt+Y keeps repeating as a hotkey
+        CHECK(s.Key('Y', true, h).hotkey);  // held Shift+Y keeps repeating as a hotkey
     }
     // A key held while routing ends stays swallowed until release; repeats never leak.
     {
@@ -81,6 +81,37 @@ int main() {
         s.Reset();
         CHECK(!s.Key('R', true, p).repeat);
     }
+    // Shared typing forwards presses/repeats/releases without swallowing them.
+    {
+        Router s;
+        Context shared;
+        shared.target = shared.shared = shared.shield = shared.ctrlOnly = true;
+        auto press = s.Key('V', true, shared);
+        CHECK(press.forward && !press.swallow && !press.clipboard);
+        auto repeat = s.Key('V', true, shared);
+        CHECK(repeat.forward && repeat.repeat && !repeat.swallow);
+        shared.target = false;
+        auto release = s.Key('V', false, shared);
+        CHECK(release.forward && !release.swallow);
+    }
+    // Failed UI handoff releases the physical press and preserves its recipient
+    // through repeat/up, even if typing is subsequently disabled.
+    {
+        Router s;
+        Context exclusive;
+        exclusive.target = true;
+        CHECK(s.Key('Q', true, exclusive).swallow);
+        s.ShareKey('Q');
+        auto repeat = s.Key('Q', true, exclusive);
+        CHECK(repeat.forward && repeat.repeat && !repeat.swallow);
+        exclusive.target = false;
+        auto release = s.Key('Q', false, exclusive);
+        CHECK(release.forward && !release.swallow);
+        exclusive.hotkey = true;
+        CHECK(s.Key('X', true, exclusive).swallow);
+        s.PassKey('X');
+        CHECK(!s.Key('X', false, exclusive).swallow);
+    }
     // Stale modifier cleanup: skips the current key and swallowed presses.
     {
         bool down[256] = {}, swallowed[256] = {};
@@ -93,6 +124,17 @@ int main() {
         down[0xA4] = true;
         ClearStaleKeys(down, swallowed, 'X', [](unsigned k) { return k == 0xA4; });
         CHECK(down[0xA4]);   // really held Alt stays
+    }
+    // A hook later in the chain can swallow Alt before Windows updates async
+    // state. A press directly observed by us remains valid for the next chord.
+    {
+        bool down[256] = {}, swallowed[256] = {}, observed[256] = {};
+        down[0xA4] = observed[0xA4] = true;
+        ClearStaleKeys(down, swallowed, 'X', [](unsigned) { return false; }, observed);
+        CHECK(down[0xA4]);
+        observed[0xA4] = false; // foreground/desktop interruption invalidates continuity
+        ClearStaleKeys(down, swallowed, 'X', [](unsigned) { return false; }, observed);
+        CHECK(!down[0xA4]);
     }
     std::puts("input_logic_test: all checks passed");
 }

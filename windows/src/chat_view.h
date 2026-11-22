@@ -1,5 +1,6 @@
 #pragma once
 #include "common.h"
+#include <functional>
 namespace cronq {
 namespace chat_view {
 void Recover(unsigned index, unsigned generation);
@@ -23,6 +24,10 @@ void ClosePopup();
 bool PostUiMessage(const std::string&);
 
 void PrepareTypingTarget();
+void InvalidateTypingBinding();
+bool TypingBindingReady();
+void CheckTypingBinding(std::function<void(bool)> done);
+void DispatchBufferedKey(WPARAM vk, LPARAM packed, bool clipboard, std::function<void(bool)> done);
 void CheckTypingHover();
 void DispatchKeyEvent(WPARAM vk, LPARAM lParam);
 void DispatchClipboardAction(WPARAM vk, LPARAM lParam);

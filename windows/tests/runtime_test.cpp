@@ -6,8 +6,10 @@
 using namespace cronq;
 namespace {
 HWND edit = nullptr;
-bool altWReceived = false, recordExternalKeys = false;
+bool shiftWReceived = false, recordExternalKeys = false;
 int externalKeyEvents = 0;
+UINT lastInjected = 0;
+DWORD lastInjectionError = 0;
 WNDPROC originalEditProc = nullptr;
 LRESULT CALLBACK ObserveEdit(HWND w, UINT m, WPARAM a, LPARAM b) {
     if (recordExternalKeys && (m==WM_KEYDOWN || m==WM_SYSKEYDOWN || m==WM_KEYUP || m==WM_SYSKEYUP)) ++externalKeyEvents;
@@ -30,7 +32,7 @@ std::string Command(const std::string& c) {
     return r;
 }
 LRESULT CALLBACK Receiver(HWND w, UINT m, WPARAM a, LPARAM b) {
-    if (m == WM_SYSKEYDOWN && a == 'W') { altWReceived = true; return 0; }
+    if (m == WM_KEYDOWN && a == 'W') { shiftWReceived = true; return 0; }
     return DefWindowProcW(w, m, a, b);
 }
 void Key(WORD vk, bool down) {
@@ -38,7 +40,8 @@ void Key(WORD vk, bool down) {
     event.type = INPUT_KEYBOARD;
     event.ki.wVk = vk;
     event.ki.dwFlags = down ? 0 : KEYEVENTF_KEYUP;
-    SendInput(1, &event, sizeof(event));
+    lastInjected = SendInput(1, &event, sizeof(event));
+    lastInjectionError = lastInjected ? ERROR_SUCCESS : GetLastError();
     Pump(40);
 }
 }  // namespace
@@ -144,8 +147,8 @@ int main(int argc, char** argv) {
           Command("APP ghost") == "UNKNOWN_APP\n");
     check("rejected commands preserve Home", Command("STATUS").find("APP=home") != std::string::npos);
     SetFocus(window);
-    Key(VK_MENU, true); Key('W', true); Key('W', false); Key(VK_MENU, false);
-    check("Alt+W reaches the external application", altWReceived);
+    Key(VK_SHIFT, true); Key('W', true); Key('W', false); Key(VK_SHIFT, false);
+    check("Shift+W reaches the external application", shiftWReceived);
     SetFocus(edit);
     Command("MODE normal");
     RECT rc{};
@@ -161,14 +164,19 @@ int main(int argc, char** argv) {
     check("click inside does not enable typing", Command("STATUS").find("TARGET=NONE") != std::string::npos);
     check("overlay click preserves foreground focus", GetForegroundWindow() == window && GetFocus() == edit);
     SetWindowTextW(edit,L"");
+    recordExternalKeys = true; externalKeyEvents = 0;
     Key('N',true); Key('N',false);
+    recordExternalKeys = false;
     wchar_t content[64]{}; GetWindowTextW(edit,content,64);
     for (int n=0; n<20 && !content[0]; ++n) { Pump(10); GetWindowTextW(edit,content,64); }
-    if (std::wstring(content)!=L"n") std::printf("normal typing actual UTF-16: %04x %04x; foreground=%p focus=%p\n",unsigned(content[0]),unsigned(content[1]),static_cast<void*>(GetForegroundWindow()),static_cast<void*>(GetFocus()));
+    if (std::wstring(content)!=L"n") {
+        std::printf("normal typing actual UTF-16: %04x %04x; foreground=%p focus=%p; key events=%d sent=%u error=%lu shift=%x ctrl=%x alt=%x async-ctrl=%x\n",unsigned(content[0]),unsigned(content[1]),static_cast<void*>(GetForegroundWindow()),static_cast<void*>(GetFocus()),externalKeyEvents,lastInjected,lastInjectionError,unsigned(WORD(GetKeyState(VK_SHIFT))),unsigned(WORD(GetKeyState(VK_CONTROL))),unsigned(WORD(GetKeyState(VK_MENU))),unsigned(WORD(GetAsyncKeyState(VK_CONTROL))));
+        std::printf("routing status: %s\n",Command("STATUS").c_str());
+    }
     check("normal typing reaches external edit", std::wstring(content)==L"n");
-    Key(VK_MENU,true); Key('M',true); Key('M',false); Key(VK_MENU,false);
-    check("Alt+M enables overlay typing without clicking", Command("STATUS").find("MODE=OVERLAY TARGET=OVERLAY") != std::string::npos);
-    check("Alt+M preserves foreground and edit focus", GetForegroundWindow() == window && GetFocus() == edit);
+    Key(VK_SHIFT,true); Key('M',true); Key('M',false); Key(VK_SHIFT,false);
+    check("Shift+M enables overlay typing without clicking", Command("STATUS").find("MODE=OVERLAY TARGET=OVERLAY") != std::string::npos);
+    check("Shift+M preserves foreground and edit focus", GetForegroundWindow() == window && GetFocus() == edit);
     SetWindowTextW(edit,L"");
     recordExternalKeys = true; externalKeyEvents = 0;
     Key('A',true); Key('A',false); Key(VK_LSHIFT,true); Key('B',true); Key('B',false); Key(VK_LSHIFT,false);
@@ -178,25 +186,28 @@ int main(int argc, char** argv) {
     GetWindowTextW(edit,content,64);
     check("overlay letters and editing chords never reach external edit", std::wstring(content).empty());
     check("typing leaves foreground unchanged", GetForegroundWindow()==window && GetFocus()==edit);
-    Key(VK_MENU,true); Key('M',true); Key('M',false); Key(VK_MENU,false);
-    check("second Alt+M returns to normal typing", Command("STATUS").find("MODE=NORMAL TARGET=NONE") != std::string::npos);
+    Key(VK_SHIFT,true); Key('M',true); Key('M',false); Key(VK_SHIFT,false);
+    check("second Shift+M returns to normal typing", Command("STATUS").find("MODE=NORMAL TARGET=NONE") != std::string::npos);
     Key('Z',true); Key('Z',false); GetWindowTextW(edit,content,64);
     check("typing resumes in original external edit", std::wstring(content)==L"z");
     // Each physical press toggles once, even when presses are close together.
     INPUT taps[8]{};
-    const WORD chordKeys[8]={VK_MENU,'M','M',VK_MENU,VK_MENU,'M','M',VK_MENU};
+    const WORD chordKeys[8]={VK_SHIFT,'M','M',VK_SHIFT,VK_SHIFT,'M','M',VK_SHIFT};
     for(int n=0;n<8;++n){taps[n].type=INPUT_KEYBOARD;taps[n].ki.wVk=chordKeys[n];taps[n].ki.dwFlags=(n%4>=2)?KEYEVENTF_KEYUP:0;}
     SendInput(8,taps,sizeof(INPUT));Pump(300);
-    check("two rapid Alt+M presses both toggle",Command("STATUS").find("MODE=NORMAL TARGET=NONE")!=std::string::npos);
-    Key(VK_MENU,true);Key('M',true);Pump(250);Key('M',true);
-    check("held Alt+M does not toggle repeatedly",Command("STATUS").find("MODE=OVERLAY TARGET=OVERLAY")!=std::string::npos);
-    Key('M',false);Key(VK_MENU,false);
+    check("two rapid Shift+M presses both toggle",Command("STATUS").find("MODE=NORMAL TARGET=NONE")!=std::string::npos);
+    Key(VK_SHIFT,true);Key('M',true);Pump(250);Key('M',true);
+    check("held Shift+M does not toggle repeatedly",Command("STATUS").find("MODE=OVERLAY TARGET=OVERLAY")!=std::string::npos);
+    Key('M',false);Key(VK_SHIFT,false);
     Command("MODE overlay");
     // An outside click is an explicit return to ordinary typing.
     SetCursorPos(rc.right+30,rc.top+50); SendInput(2,mouse,sizeof(INPUT)); Pump(100);
     check("outside click releases overlay typing", Command("STATUS").find("TARGET=NONE")!=std::string::npos);
     Command("MODE overlay"); Command("HIDE");
     check("hide preserves overlay typing", Command("STATUS").find("MODE=OVERLAY TARGET=OVERLAY")!=std::string::npos);
+    Key(VK_SHIFT,true); Key('M',true); Key('M',false); Key(VK_SHIFT,false);
+    check("Shift+M releases hidden overlay typing", Command("STATUS").find("TARGET=NONE")!=std::string::npos);
+    Command("SHOW"); Command("MODE overlay"); Command("HIDE");
     // Hidden clicks must release routing even within the former overlay rectangle.
     SetCursorPos(rc.left+30,rc.top+50); SendInput(2,mouse,sizeof(INPUT)); Pump(150);
     check("hidden click releases typing", Command("STATUS").find("TARGET=NONE")!=std::string::npos);
@@ -215,13 +226,13 @@ int main(int argc, char** argv) {
     Pump(300);
     for(int prompt=0;prompt<3;++prompt) {
         if(prompt==2) Key(VK_ESCAPE,true);
-        Key(VK_MENU,true);Key(VK_SHIFT,true);Key('K',true);
+        Key(VK_CONTROL,true);Key(VK_SHIFT,true);Key('K',true);
         for(int wait=0;wait<50&&!FindWindowW(L"CronqKillPrompt",nullptr);++wait)Pump(20);
         check("kill shortcut opens confirmation",FindWindowW(L"CronqKillPrompt",nullptr)!=nullptr);
-        if(!prompt){Key('K',false);Key(VK_SHIFT,false);Key(VK_MENU,false);}
+        if(!prompt){Key('K',false);Key(VK_SHIFT,false);Key(VK_CONTROL,false);}
         Key(VK_ESCAPE,true);Key(VK_ESCAPE,false);Pump(100);
         check("Escape removes kill confirmation",FindWindowW(L"CronqKillPrompt",nullptr)==nullptr);
-        if(prompt){Key('K',false);Key(VK_SHIFT,false);Key(VK_MENU,false);}
+        if(prompt){Key('K',false);Key(VK_SHIFT,false);Key(VK_CONTROL,false);}
         Pump(350);
     }
     Command("RESET");

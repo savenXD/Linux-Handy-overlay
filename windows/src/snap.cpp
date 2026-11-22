@@ -246,7 +246,9 @@ DWORD WINAPI CaptureWorker(LPVOID param) {
 void OnEncoded(void* param) {
     if (param != g_workerJob.get() || !g_workerJob) return;
     if (g_worker) {
-        WaitForSingleObject(g_worker, INFINITE);
+        // Even a matching/spurious completion cannot make the UI wait on a
+        // worker still encoding. The existing poll will finish publication.
+        if (WaitForSingleObject(g_worker, 0) != WAIT_OBJECT_0) return;
         CloseHandle(g_worker);
         g_worker = nullptr;
     }

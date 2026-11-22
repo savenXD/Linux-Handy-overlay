@@ -28,6 +28,7 @@ set(CORE_SOURCES
     src/geometry.cpp
     src/log_rotate.cpp
     src/config.cpp
+    src/input_delivery.cpp
     src/input.cpp
     src/input_logic.cpp
     src/lock_logic.cpp
@@ -87,7 +88,7 @@ else()
     endforeach()
 endif()
 
-# Dev tool for exercising the hotkey hook: sendkeys alt+x
+# Dev tool for exercising the hotkey hook: sendkeys shift+x
 add_executable(sendkeys tests/sendkeys.cpp)
 target_link_libraries(sendkeys PRIVATE user32)
 
@@ -165,8 +166,20 @@ endif()
 
 add_executable(runtime_test tests/runtime_test.cpp)
 target_link_libraries(runtime_test PRIVATE cronq_core psapi)
+add_executable(keyboard_runtime_test tests/keyboard_runtime_test.cpp)
+target_link_libraries(keyboard_runtime_test PRIVATE cronq_core)
+add_executable(overlay_audit_probe tests/overlay_audit_probe.cpp)
+target_link_libraries(overlay_audit_probe PRIVATE cronq_core)
+add_executable(keyboard_worker_runtime_test tests/keyboard_worker_runtime_test.cpp)
+target_link_libraries(keyboard_worker_runtime_test PRIVATE cronq_core)
+add_executable(ipc_runtime_test tests/ipc_runtime_test.cpp)
+target_link_libraries(ipc_runtime_test PRIVATE cronq_core)
 if(NOT MSVC)
     target_link_options(runtime_test PRIVATE -static)
+    target_link_options(keyboard_runtime_test PRIVATE -static)
+    target_link_options(overlay_audit_probe PRIVATE -static)
+    target_link_options(keyboard_worker_runtime_test PRIVATE -static)
+    target_link_options(ipc_runtime_test PRIVATE -static)
 endif()
 
 enable_testing()
@@ -182,7 +195,7 @@ if(CMAKE_CROSSCOMPILING AND NOT CMAKE_HOST_WIN32)
 endif()
 add_test(NAME config_parser COMMAND config_test "${CRONQ_FIXTURE}")
 
-foreach(t god_copy_protocol_test capture_logic_test chat_logic_test jsonlite_test log_rotate_test geometry_test snap_logic_test ini_writer_test key_translate_test input_logic_test lock_logic_test theme_logic_test image_logic_test image_codec_test crash_report_test recovery_logic_test purge_logic_test update_logic_test)
+foreach(t god_copy_protocol_test capture_logic_test chat_logic_test jsonlite_test log_rotate_test geometry_test snap_logic_test ini_writer_test key_translate_test input_logic_test keyboard_health_test keyboard_stream_test keyboard_queue_test lock_logic_test theme_logic_test image_logic_test image_codec_test crash_report_test recovery_logic_test purge_logic_test update_logic_test)
     add_executable(${t} tests/${t}.cpp)
     target_link_libraries(${t} PRIVATE cronq_core)
     if(MSVC)
@@ -205,7 +218,7 @@ add_test(NAME parity_config
 
 # MinGW / llvm-mingw: link every executable statically so there are no libc++/libgcc DLLs to ship or lose.
 if(NOT MSVC)
-    foreach(t cronq cronqw sendkeys config_test god_copy_protocol_test capture_logic_test chat_logic_test jsonlite_test log_rotate_test geometry_test parity_config_test snap_logic_test ini_writer_test key_translate_test input_logic_test lock_logic_test theme_logic_test image_logic_test image_codec_test crash_report_test recovery_logic_test purge_logic_test update_logic_test)
+    foreach(t cronq cronqw sendkeys config_test god_copy_protocol_test capture_logic_test chat_logic_test jsonlite_test log_rotate_test geometry_test parity_config_test snap_logic_test ini_writer_test key_translate_test input_logic_test keyboard_health_test keyboard_stream_test keyboard_queue_test lock_logic_test theme_logic_test image_logic_test image_codec_test crash_report_test recovery_logic_test purge_logic_test update_logic_test)
         target_link_options(${t} PRIVATE -static)
     endforeach()
 endif()

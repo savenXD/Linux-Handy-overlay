@@ -41,7 +41,8 @@ int main() {
     CHECK(toPrune20[0] == "snap-20261022-010000.png");
     CHECK(toPrune20[4] == "snap-20261022-050000.png");
 
-    auto toPruneDefault = FilesToPrune(folderFiles, 0);  // <= 0 defaults to 20
+    CHECK(FilesToPrune(folderFiles, 0).empty());  // Zero keeps every screenshot.
+    auto toPruneDefault = FilesToPrune(folderFiles, -1);  // Negative defaults to 20
     CHECK(toPruneDefault.size() == 5);
 
     auto toPrune30 = FilesToPrune(folderFiles, 30);

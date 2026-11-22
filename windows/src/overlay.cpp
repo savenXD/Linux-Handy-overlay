@@ -14,6 +14,7 @@
 #include "theme.h"
 
 #include <wtsapi32.h>
+#include <shellapi.h>
 #include <cstdio>
 #include <climits>
 #include <cstdlib>
@@ -30,6 +31,8 @@ constexpr DWORD kAffinityExclude = 0x00000011;  // WDA_EXCLUDEFROMCAPTURE
 const wchar_t* const kClassName = L"CronqOverlayWindow";
 constexpr UINT_PTR kDragTimerId = 2;
 constexpr UINT_PTR kTypingHoverTimerId = 3;
+constexpr UINT kTrayMessage = WM_APP + 45;
+constexpr UINT kTrayIconId = 1;
 
 HWND g_hwnd = nullptr;
 HINSTANCE g_inst = nullptr;
@@ -44,6 +47,20 @@ bool g_maximized = false;
 int g_prevX = 0, g_prevY = 0, g_prevW = 0, g_prevH = 0;
 std::string g_app = "home";
 UINT g_msgTaskbarCreated = 0;
+bool g_trayAdded = false;
+
+void AddRecoveryIcon() {
+    NOTIFYICONDATAW icon{};
+    icon.cbSize = sizeof(icon);
+    icon.hWnd = g_hwnd;
+    icon.uID = kTrayIconId;
+    icon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    icon.uCallbackMessage = kTrayMessage;
+    icon.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    lstrcpynW(icon.szTip, L"Cronq: click to show/hide; right-click to repair keyboard", ARRAYSIZE(icon.szTip));
+    g_trayAdded = Shell_NotifyIconW(NIM_ADD, &icon) != FALSE;
+    if (!g_trayAdded) LogErr("WINDOW", "Could not add mouse recovery icon (%lu).", GetLastError());
+}
 
 int S(int v) { return MulDiv(v, (int)g_dpi, 96); }
 
@@ -316,11 +333,11 @@ void Paint(HDC wndDc) {
         HBRUSH key=CreateSolidBrush(RGB(bg.r,bg.g,bg.b)); FillRect(wndDc,&rc,key); DeleteObject(key);
         if (!chat_view::IsUiVisible()) {
             const bool typing = input::GetTypingTarget() == input::TypingTarget::Overlay &&
-                                input::GetGrabStatus() == input::GrabStatus::Active;
+                                input::GetGrabStatus() != input::GrabStatus::Failed;
             const int cx = rc.right - S(52), cy = S(18), d = S(7);
             if (typing) FillRound(wndDc, R(cx-d,cy-d,cx+d,cy+d), d, RGB(20,100,50));
             FillRound(wndDc, R(cx-d/2,cy-d/2,cx+(d+1)/2,cy+(d+1)/2), d/2,
-                      typing ? RGB(34,197,94) : RGB(115,115,115));
+                      typing ? (hotkey::IsSharedTyping() ? RGB(245,158,11) : RGB(34,197,94)) : RGB(115,115,115));
             const int gx=rc.right-S(24);
             FillRound(wndDc,R(gx-d/2,cy-d/2,gx+(d+1)/2,cy+(d+1)/2),d/2,
                       input::GetGhostMode()==input::GhostMode::On ? RGB(168,85,247) : RGB(115,115,115));
@@ -358,13 +375,13 @@ void Paint(HDC wndDc) {
 
     // Match the HTML shell when WebView2 is unavailable; never expose a debug panel.
     const bool typing = input::GetTypingTarget()==input::TypingTarget::Overlay &&
-                        input::GetGrabStatus()==input::GrabStatus::Active;
+                        input::GetGrabStatus()!=input::GrabStatus::Failed;
     const bool ghost = input::GetGhostMode()==input::GhostMode::On;
     for(int i=0;i<2;++i) {
         const RECT& pill=i ? lay.pillGhost : lay.pillMode;
         int cx=(pill.left+pill.right)/2, cy=(pill.top+pill.bottom)/2, d=S(7);
         COLORREF dot=i ? (ghost ? RGB(168,85,247) : RGB(115,115,115))
-                       : (typing ? RGB(34,197,94) : RGB(115,115,115));
+                       : (typing ? (hotkey::IsSharedTyping() ? RGB(245,158,11) : RGB(34,197,94)) : RGB(115,115,115));
         FillRound(dc,R(cx-d/2,cy-d/2,cx+(d+1)/2,cy+(d+1)/2),d/2,dot);
     }
     const int bodyBottom=h-S(46);
@@ -557,8 +574,24 @@ bool OnSetCursor() {
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
+        case kTrayMessage:
+            if (wp != kTrayIconId) return 0;
+            if (lp == WM_LBUTTONUP && !hotkey::IsLocked()) Toggle();
+            if (lp == WM_RBUTTONUP) {
+                input::ReleaseGrab();
+                hotkey::Retry();
+                if (!hotkey::IsLocked()) {
+                    input::SetGhostMode(input::GhostMode::Off);
+                    Show();
+                    ShowToast("Keyboard recovery requested; use the typing control to retry");
+                }
+            }
+            return 0;
         case WM_MOUSEACTIVATE:
             return MA_NOACTIVATE;  // clicking the overlay never takes focus from the app below
+        case WM_HOTKEY:
+            hotkey::OnFallbackHotkey(wp, lp);
+            return 0;
         case WM_ERASEBKGND:
             return 1;
         case WM_PAINT: {
@@ -569,6 +602,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_SIZE:
+            if (wp == SIZE_MINIMIZED) return 0;
             UpdateRegion();
             chat_view::ResizeHost();
             ui::PushState();
@@ -684,24 +718,25 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_CLOSE:
-            PostMessageW(hwnd, WM_CRONQ_QUIT, 0, 0);
+            app::RequestQuit();
             return 0;
         case WM_QUERYENDSESSION:
             return TRUE;
         case WM_ENDSESSION:
-            if (wp) PostMessageW(hwnd, WM_CRONQ_QUIT, 0, 0);
+            if (wp) app::RequestQuit();
             return 0;
+        case WM_CRONQ_INPUT_DRAIN:
         case WM_CRONQ_INPUT_STATE:
         case WM_CRONQ_IPC:
         case WM_CRONQ_HOTKEY:
         case WM_CRONQ_QUIT:
-        case WM_CRONQ_ALTFIX:
         case WM_CRONQ_CLICK:
         case WM_CRONQ_KEY:
         case WM_CRONQ_CLIPBOARD:
             return app::OnAppMessage(msg, wp, lp);
         default:
             if (g_msgTaskbarCreated && msg == g_msgTaskbarCreated) {
+                AddRecoveryIcon();
                 Log("WINDOW", "Explorer/Taskbar recreated: re-asserting topmost.");
                 if (g_visible) {
                     SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -807,6 +842,7 @@ bool Init(bool startVisible) {
         (unsigned long long)(UINT_PTR)g_hwnd, g_w, g_h, g_x, g_y, g_dpi);
 
     g_msgTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+    AddRecoveryIcon();
     WTSRegisterSessionNotification(g_hwnd, NOTIFY_FOR_THIS_SESSION);
 
     if (startVisible) Show();
@@ -814,6 +850,14 @@ bool Init(bool startVisible) {
 }
 
 void Cleanup() {
+    if (g_trayAdded) {
+        NOTIFYICONDATAW icon{};
+        icon.cbSize = sizeof(icon);
+        icon.hWnd = g_hwnd;
+        icon.uID = kTrayIconId;
+        Shell_NotifyIconW(NIM_DELETE, &icon);
+        g_trayAdded = false;
+    }
     if (g_hwnd) {
         WTSUnRegisterSessionNotification(g_hwnd);
         KillTimer(g_hwnd, kTypingHoverTimerId);
@@ -849,8 +893,9 @@ void Show() {
     if (!g_hwnd) return;
     if (!g_maximized && !g_userMoved) CalcPosition(&g_x, &g_y);
     else KeepOnScreen();
-    SetWindowPos(g_hwnd, HWND_TOPMOST, g_x, g_y, g_w, g_h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     g_visible = true;
+    ReconcileNativeState();
+    SetWindowPos(g_hwnd, HWND_TOPMOST, g_x, g_y, g_w, g_h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     SetTimer(g_hwnd,kTypingHoverTimerId,100,nullptr);
     hotkey::SetOverlayVisible(true);
     hotkey::UpdateOverlayRect(g_x, g_y, g_x + g_w, g_y + g_h);
@@ -880,6 +925,23 @@ void Toggle() {
 }
 
 bool IsVisible() { return g_visible; }
+
+void ReconcileNativeState() {
+    if (!g_hwnd || !g_visible) return;
+    if (IsWindowVisible(g_hwnd) && !IsIconic(g_hwnd) && IsWindowEnabled(g_hwnd)) return;
+    // A competing app can repeatedly change these flags. Bound recovery work
+    // independently of the z-order fight budget and preserve intentional HIDE.
+    static uint64_t lastRepair = 0;
+    const auto now = GetTickCount64();
+    if (now - lastRepair < 250) return;
+    lastRepair = now;
+    EnableWindow(g_hwnd, TRUE);
+    ShowWindow(g_hwnd, SW_SHOWNOACTIVATE);
+    SetWindowPos(g_hwnd, HWND_TOPMOST, g_x, g_y, g_w, g_h,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+    hotkey::UpdateOverlayRect(g_x, g_y, g_x + g_w, g_y + g_h);
+    Log("WINDOW", "Reconciled externally hidden/minimized/disabled overlay without activation.");
+}
 
 void Reposition() {
     if (!g_hwnd) return;

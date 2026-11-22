@@ -30,8 +30,8 @@ const char* const kDefaultIni =
     "start_visible = false\n"
     "\n"
     "[Hotkeys]\n"
-    "# Shortcuts combine Alt + <key> (Alt+X=Toggle, Alt+G=Ghost, Alt+A/S=Opacity, Alt+F=Fullscreen, "
-    "Alt+D=DefaultSize, Alt+P=Snap)\n"
+    "# Shortcuts combine Shift + <key> (Shift+X=Toggle, Shift+G=Ghost, Shift+A/S=Opacity, Shift+F=Fullscreen, "
+    "Shift+D=DefaultSize, Shift+P=Snap)\n"
     "toggle_key = x\n"
     "mode_key = m\n"
     "ghost_key = g\n"
@@ -184,7 +184,7 @@ void ParseInto(const std::string& text, AppConfig* cfg) {
     if (GetStr(ini, "Snap", "snap_scope", &s)) cfg->snapScope = s;
     if (GetInt(ini, "Snap", "snap_delay_ms", &i) && i >= 60 && i <= 5000) cfg->snapDelayMs = i;
     if (GetBool(ini, "Snap", "snap_save", &b)) cfg->snapSave = b;
-    if (GetInt(ini, "Snap", "snap_keep_count", &i) && i >= 1 && i <= 500) cfg->snapKeepCount = i;
+    if (GetInt(ini, "Snap", "snap_keep_count", &i) && i >= 0 && i <= 500) cfg->snapKeepCount = i;
 
 }
 

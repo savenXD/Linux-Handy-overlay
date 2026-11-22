@@ -41,7 +41,11 @@ void Key(WORD vk,bool down) {
     Wait([]{return false;},40);
 }
 void ToggleTyping() {
-    Key(VK_LMENU,true);Key('M',true);Key('M',false);Key(VK_LMENU,false);
+    Key(VK_LSHIFT,true);Key('M',true);Key('M',false);Key(VK_LSHIFT,false);
+}
+
+LRESULT CALLBACK SkipTypingHook(int code, WPARAM wp, LPARAM lp) {
+    return code < 0 ? CallNextHookEx(nullptr, code, wp, lp) : 0;
 }
 
 int main(int argc, char**) {
@@ -174,7 +178,7 @@ int main(int argc, char**) {
         check("hover selects composer",EvalChat(L"document.activeElement.id")=="\"prompt-textarea\"");
         input::ReleaseGrab();SetCursorPos(originalCursor.x,originalCursor.y);Wait([]{return false;},150);
         ToggleTyping();
-        check("Alt+M selects overlay without changing OS focus",
+        check("Shift+M selects overlay without changing OS focus",
               input::GetTypingTarget()==input::TypingTarget::Overlay&&GetForegroundWindow()==external&&GetFocus()==editor);
         check("composer receives DOM focus",EvalChat(L"document.activeElement.id")=="\"prompt-textarea\"");
         Key('A',true);Key('A',false);Key('B',true);Key('B',false);
@@ -190,8 +194,42 @@ int main(int argc, char**) {
         overlay::Show();
         check("show preserves the focused field",EvalChat(L"document.activeElement.id")=="\"prompt-textarea\"");
         ToggleTyping();Key('C',true);Key('C',false);GetWindowTextW(editor,value,32);
-        check("second Alt+M restores original editor typing",std::wstring(value)==L"c"&&input::GetTypingTarget()==input::TypingTarget::None);
+        check("second Shift+M restores original editor typing",std::wstring(value)==L"c"&&input::GetTypingTarget()==input::TypingTarget::None);
         check("ChatGPT stops receiving normal typing",EvalChat(L"document.getElementById('prompt-textarea').value")=="\"abh\"");
+        input::SetTypingTarget(input::TypingTarget::Overlay);
+        HHOOK conflict = SetWindowsHookExW(WH_KEYBOARD_LL, SkipTypingHook, GetModuleHandleW(nullptr), 0);
+        check("shared fallback conflict hook installed", conflict != nullptr);
+        Key('Q',true);Key('Q',false);
+        if (conflict) UnhookWindowsHookEx(conflict);
+        check("missed first key reaches the selected WebView field once",
+              EvalChat(L"document.getElementById('prompt-textarea').value")=="\"abhq\"");
+        GetWindowTextW(editor,value,32);
+        check("fallback preserves target and also types into external editor",
+              input::GetTypingTarget()==input::TypingTarget::Overlay &&
+              input::GetGrabStatus()==input::GrabStatus::Shared && std::wstring(value)==L"cq");
+        Key('Z',true);Key('Z',false);
+        check("recovered hook and raw input do not duplicate WebView text",
+              EvalChat(L"document.getElementById('prompt-textarea').value")=="\"abhqz\"");
+        GetWindowTextW(editor,value,32);
+        check("shared recovery preserves external text and OS focus",
+              std::wstring(value)==L"cqz" && GetForegroundWindow()==external && GetFocus()==editor);
+        input::ReleaseGrab();
+        EvalChat(L"document.getElementById('prompt-textarea').value='';const second=document.createElement('input');second.id='second-editor';document.body.append(second);document.getElementById('prompt-textarea').focus()");
+        input::SetTypingTarget(input::TypingTarget::Overlay);
+        check("buffer binds to the selected editor",Wait([]{return TypingBindingReady();}));
+        const auto session=input_delivery::Generation();
+        for(unsigned i=0;i<20;++i){input_delivery::Enqueue('J',1,false,session,GetTickCount64());input_delivery::Enqueue('J',0,false,session,GetTickCount64());}
+        check("buffered burst reaches real WebView text without loss",Wait([]{
+            return EvalChat(L"document.getElementById('prompt-textarea').value")=="\"jjjjjjjjjjjjjjjjjjjj\"";
+        }));
+        // Change focus inside the same controller before the queued key drains.
+        input_delivery::Enqueue('Q',1,false,input_delivery::Generation(),GetTickCount64());
+        input_delivery::Enqueue('Q',0,false,input_delivery::Generation(),GetTickCount64());
+        EvalChat(L"document.getElementById('second-editor').focus()");
+        Wait([]{return input_delivery::Pending()==0;});
+        check("queued old-editor key never types into the new editor",EvalChat(L"document.getElementById('second-editor').value")=="\"\"");
+        check("buffered delivery never takes OS focus",GetForegroundWindow()==external&&GetFocus()==editor);
+        input::ReleaseGrab();
         DestroyWindow(external);
         if (argc > 1) {
             Navigate(g.views[kChat],"https://chatgpt.com");

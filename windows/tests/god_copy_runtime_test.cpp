@@ -23,11 +23,11 @@ void Key(WORD vk, bool down) {
     INPUT i{}; i.type = INPUT_KEYBOARD; i.ki.wVk = vk; i.ki.dwFlags = down ? 0 : KEYEVENTF_KEYUP;
     SendInput(1, &i, sizeof(i)); Pump(25);
 }
-void Chord(WORD key, bool alt) {
+void Chord(WORD key, bool shift) {
     Key(VK_LCONTROL, true);
-    if (alt) Key(VK_LMENU, true);
+    if (shift) Key(VK_LSHIFT, true);
     Key(key, true); Key(key, false);
-    if (alt) Key(VK_LMENU, false);
+    if (shift) Key(VK_LSHIFT, false);
     Key(VK_LCONTROL, false);
 }
 std::wstring Clipboard() {
@@ -52,7 +52,7 @@ int main() {
                               10, 10, 550, 300, window, nullptr, wc.hInstance, nullptr);
     original = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(edit, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(BlockCopy)));
     SetForegroundWindow(window); SetFocus(edit); Pump(200);
-    for (WORD vk : {VK_LMENU, VK_RMENU, VK_MENU, VK_LCONTROL, VK_RCONTROL, VK_CONTROL,
+    for (WORD vk : {VK_LMENU, VK_RMENU, VK_SHIFT, VK_LCONTROL, VK_RCONTROL, VK_CONTROL,
                     VK_LSHIFT, VK_RSHIFT, VK_SHIFT, VK_LWIN, VK_RWIN}) Key(vk, false);
     int failures = 0;
     auto check = [&](const char* name, bool ok) { std::printf("%s %s\n", ok ? "PASS" : "FAIL", name); if (!ok) ++failures; };
@@ -66,11 +66,11 @@ int main() {
     check("fixture blocks normal Ctrl+C", Clipboard().empty());
     Chord('C', true);
     for (int n = 0; n < 100 && Clipboard() != sample; ++n) Pump(50);
-    check("Ctrl+Alt+C copies exact selection including Unicode and CRLF", Clipboard() == sample);
+    check("Ctrl+Shift+C copies exact selection including Unicode and CRLF", Clipboard() == sample);
     ClearClipboard(window);
     SetWindowTextW(edit, L""); SetFocus(edit);
     Chord('V', true); Pump(2000);
-    check("Ctrl+Alt+V uses retained text after clipboard clearing, bypassing WM_PASTE", Text(edit) == sample);
+    check("Ctrl+Shift+V uses retained text after clipboard clearing, bypassing WM_PASTE", Text(edit) == sample);
     check("retained paste does not republish clipboard", Clipboard().empty());
     // A failed copy must preserve the prior buffer, and must never copy the entire document.
     SetWindowTextW(edit, L"unselected document"); SendMessageW(edit, EM_SETSEL, 0, 0);
@@ -107,16 +107,16 @@ int main() {
     // Wrong modifiers and AltGr must not activate the copy feature.
     SetFocus(edit); SetWindowTextW(edit, sample.c_str()); SendMessageW(edit, EM_SETSEL, 0, -1);
     ClearClipboard(window);
-    Key(VK_LSHIFT, true); Chord('C', true); Key(VK_LSHIFT, false); Pump(700);
+    Key(VK_LMENU, true); Chord('C', true); Key(VK_LMENU, false); Pump(700);
     check("Ctrl+Alt+Shift+C does not copy", Clipboard().empty());
     Key(VK_LCONTROL, true); Key(VK_RMENU, true); Key('C', true); Key('C', false);
     Key(VK_RMENU, false); Key(VK_LCONTROL, false); Pump(700);
     check("AltGr+C does not activate god-copy", Clipboard().empty());
     // Locking must erase the internal copy, not merely disable the hotkey.
-    Key(VK_LMENU, true); Key('K', true); Key('K', false); Key(VK_LMENU, false); Pump(200);
+    Key(VK_LSHIFT, true); Key('K', true); Key('K', false); Key(VK_LSHIFT, false); Pump(200);
     Chord('C', true); Pump(500);
     check("locked shortcut does not copy", Clipboard().empty());
-    Key(VK_LMENU, true); Key('K', true); Key('X', true); Key('X', false); Key('K', false); Key(VK_LMENU, false);
+    Key(VK_LSHIFT, true); Key('K', true); Key('X', true); Key('X', false); Key('K', false); Key(VK_LSHIFT, false);
     Pump(200); SetForegroundWindow(window); SetFocus(edit); SetWindowTextW(edit, L"");
     Chord('V', true); Pump(1000);
     check("lock erases retained text", Text(edit).empty());

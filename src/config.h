@@ -26,7 +26,7 @@ typedef struct {
     char        snap_scope[32];  /* "monitor" (default) or "all" */
     int         snap_delay_ms;   /* default 80 (min 60) */
     bool        snap_save;       /* default true */
-    int         snap_keep_count; /* default 20 */
+    int         snap_keep_count; /* default 20; 0 keeps all */
 
     /* [Appearance] mode: 0 Dark, 1 Light, 2 Camouflage black text (default), 3 Camouflage white text */
     int         appearance_mode;

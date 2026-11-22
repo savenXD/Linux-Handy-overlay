@@ -1,6 +1,7 @@
 #include "ipc.h"
 
 #include <sddl.h>
+#include <map>
 
 namespace cronq {
 namespace ipc {
@@ -19,6 +20,23 @@ HANDLE g_thread = nullptr;
 HANDLE g_stopEvent = nullptr;
 HANDLE g_firstPipe = INVALID_HANDLE_VALUE;
 PVOID volatile g_target = nullptr;
+SRWLOCK g_requestsLock = SRWLOCK_INIT;
+std::map<UINT_PTR, Request*> g_requests;
+UINT_PTR g_nextRequest = 0;
+
+UINT_PTR PublishRequest(Request* request) {
+    AcquireSRWLockExclusive(&g_requestsLock);
+    // The serial server has at most one queued request. Bound it even if that
+    // implementation changes; never put a borrowed pointer in a public message.
+    UINT_PTR token = 0;
+    if (g_requests.size() < 16) {
+        do { ++g_nextRequest; } while (!g_nextRequest || g_requests.count(g_nextRequest));
+        token = g_nextRequest;
+        g_requests.emplace(token, request);
+    }
+    ReleaseSRWLockExclusive(&g_requestsLock);
+    return token;
+}
 
 std::wstring PipeName() {
     wchar_t user[256] = L"user";
@@ -101,9 +119,11 @@ std::string ExecuteOnUiThread(const std::string& line) {
     Request* r = new Request();
     r->line = line;
     r->done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (!r->done || !PostMessageW(target, WM_CRONQ_IPC, reinterpret_cast<WPARAM>(r), 0)) {
-        if (r->done) CloseHandle(r->done);
-        delete r;
+    const UINT_PTR token = r->done ? PublishRequest(r) : 0;
+    if (!token || !PostMessageW(target, WM_CRONQ_IPC, token, 0)) {
+        if (token) { if (auto* queued = TakeRequest(token)) Release(queued); }
+        else Release(r); // unpublished UI reference
+        Release(r); // pipe reference
         return "ERROR\n";
     }
 
@@ -113,16 +133,50 @@ std::string ExecuteOnUiThread(const std::string& line) {
     } else {
         out = "BUSY\n";
     }
+    // Cancel a command which has not started. A late wakeup is harmless, and a
+    // disconnected/timed-out client cannot leave a latent command in the queue.
+    if (auto* queued = TakeRequest(token)) Release(queued);
     Release(r);
     return out;
+}
+
+struct DrainDeadline { HANDLE pipe, completed, serverThread; };
+DWORD WINAPI DrainDeadlineThread(void* param) {
+    auto* deadline = static_cast<DrainDeadline*>(param);
+    if (WaitForSingleObject(deadline->completed, kClientTimeoutMs) == WAIT_TIMEOUT) {
+        // Disconnect cancels the pipe's drain as well as discarding the unread
+        // reply. It is safe here: the instance is not reused until we join.
+        DisconnectNamedPipe(deadline->pipe);
+        CancelSynchronousIo(deadline->serverThread);
+    }
+    return 0;
+}
+
+void DrainReply(HANDLE pipe) {
+    DrainDeadline deadline{pipe, CreateEventW(nullptr, TRUE, FALSE, nullptr), nullptr};
+    DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(),
+                    &deadline.serverThread, THREAD_TERMINATE, FALSE, 0);
+    HANDLE watchdog = deadline.completed && deadline.serverThread ?
+        CreateThread(nullptr, 0, DrainDeadlineThread, &deadline, 0, nullptr) : nullptr;
+    if (watchdog) {
+        FlushFileBuffers(pipe);
+        SetEvent(deadline.completed);
+        WaitForSingleObject(watchdog, INFINITE); // watchdog never waits for this thread
+        CloseHandle(watchdog);
+    } else LogErr("IPC", "Reply drain watchdog unavailable; disconnecting client.");
+    if (deadline.serverThread) CloseHandle(deadline.serverThread);
+    if (deadline.completed) CloseHandle(deadline.completed);
 }
 
 void HandleClient(HANDLE pipe) {
     std::string line;
     char buf[4096];
+    const auto readDeadline = GetTickCount64() + kClientTimeoutMs;
     while (line.size() < kMaxLine) {
+        const auto now = GetTickCount64();
+        if (now >= readDeadline) return;
         DWORD n = 0;
-        if (!PipeIo(pipe, false, buf, sizeof(buf), &n, kClientTimeoutMs, g_stopEvent) || n == 0) break;
+        if (!PipeIo(pipe, false, buf, sizeof(buf), &n, static_cast<DWORD>(readDeadline - now), g_stopEvent) || n == 0) break;
         line.append(buf, n);
         if (line.find('\n') != std::string::npos) break;
     }
@@ -139,14 +193,17 @@ void HandleClient(HANDLE pipe) {
     std::string resp = ExecuteOnUiThread(line);
 
     size_t off = 0;
+    const auto writeDeadline = GetTickCount64() + kClientTimeoutMs;
     while (off < resp.size()) {
+        const auto now = GetTickCount64();
+        if (now >= writeDeadline) return;
         DWORD n = 0;
         DWORD chunk = (DWORD)(resp.size() - off > 65536 ? 65536 : resp.size() - off);
-        if (!PipeIo(pipe, true, &resp[off], chunk, &n, kClientTimeoutMs, nullptr) || n == 0)
+        if (!PipeIo(pipe, true, &resp[off], chunk, &n, static_cast<DWORD>(writeDeadline - now), nullptr) || n == 0)
             break;  // not abortable: KILL's reply must still be delivered
         off += n;
     }
-    FlushFileBuffers(pipe);  // let the client read the reply before we disconnect
+    DrainReply(pipe);  // preserve normal replies, bound a client that never reads
 }
 
 DWORD WINAPI ServerThread(LPVOID) {
@@ -209,6 +266,15 @@ DWORD WINAPI ServerThread(LPVOID) {
 }
 
 }  // namespace
+
+Request* TakeRequest(UINT_PTR token) {
+    AcquireSRWLockExclusive(&g_requestsLock);
+    auto it = g_requests.find(token);
+    Request* request = it == g_requests.end() ? nullptr : it->second;
+    if (request) g_requests.erase(it);
+    ReleaseSRWLockExclusive(&g_requestsLock);
+    return request;
+}
 
 void Release(Request* r) {
     if (InterlockedDecrement(&r->refs) == 0) {

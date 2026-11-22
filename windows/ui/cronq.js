@@ -39,8 +39,10 @@
 
     }
     for (const app of ['home','chatgpt']) $(app).hidden = app !== state.app;
-    $('mode').className = `nav-pill ${state.mode === 'overlay' ? 'pill-overlay' : 'pill-normal'}`;
-    $('mode').setAttribute('aria-label', state.mode === 'overlay' ? 'Typing: overlay (Alt+M to return)' : 'Typing: normal app (Alt+M to type in overlay)');
+    $('mode').className = `nav-pill ${state.mode === 'overlay' ? (state.shared ? 'pill-shared' : 'pill-overlay') : 'pill-normal'}`;
+    $('mode').setAttribute('aria-label', state.mode === 'overlay' ?
+      (state.shared ? 'Typing: overlay and normal app (Shift+M to return)' : 'Typing: overlay only (Shift+M to return)') :
+      'Typing: normal app (Shift+M to type in overlay)');
     $('mode').setAttribute('aria-pressed', String(state.mode === 'overlay'));
     $('ghost-pill').className = `nav-pill ${state.ghost ? 'pill-ghost' : 'pill-solid'}`;
     $('ghost-pill').setAttribute('aria-label', state.ghost ? 'Ghost' : 'Solid');

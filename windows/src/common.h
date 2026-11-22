@@ -27,13 +27,13 @@
 #include <string>
 
 // Messages posted to the overlay window (all handled on the UI thread).
-#define WM_CRONQ_IPC (WM_APP + 1)     // wParam = ipc::Request*
-#define WM_CRONQ_HOTKEY (WM_APP + 2)  // wParam = hotkey::Id
+#define WM_CRONQ_INPUT_DRAIN (WM_APP + 11) // payload-free wake; UI drains owned queues
+#define WM_CRONQ_IPC (WM_APP + 1)     // wParam = owned request token; never a pointer
+#define WM_CRONQ_HOTKEY (WM_APP + 2)  // wParam = owned action token
 #define WM_CRONQ_QUIT (WM_APP + 3)
 #define WM_CRONQ_WEBVIEW_RECOVER (WM_APP + 8)
-#define WM_CRONQ_INPUT_STATE (WM_APP + 10)  // hook availability changed
+#define WM_CRONQ_INPUT_STATE (WM_APP + 10)  // 1=unavailable, 2=shared fallback; 0=health refresh
 #define WM_CRONQ_SNAP_DONE (WM_APP + 9)      // lParam = snap job from the capture worker
-#define WM_CRONQ_ALTFIX (WM_APP + 4)  // inject the "menu bar suppressor" key
 #define WM_CRONQ_CLICK (WM_APP + 5)   // wParam = isInside (1/0)
 #define WM_CRONQ_KEY \
     (WM_APP + 6)  // wParam = vk; lParam: down bit 0, CDP modifiers bits 1-4, locks 6-7, scan 16-23, extended

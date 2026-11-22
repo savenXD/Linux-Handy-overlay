@@ -1,10 +1,12 @@
 #include "chat_view.h"
+#include "input_delivery.h"
 
 #include <algorithm>
 #include <array>
 #include <functional>
 #include <memory>
 #include <vector>
+#include <utility>
 
 #include "chat_logic.h"
 #include "recovery_logic.h"
@@ -36,13 +38,26 @@ std::string g_failure;
 std::string g_app = "home";
 #ifdef CRONQ_WEBVIEW2
 constexpr int kUi = 0, kChat = 1, kPopup = 2, kEnvironment = 3;
+constexpr wchar_t kTypingGuard[] = LR"JS((()=>{
+ if(window.__cronqInputLease)return;
+ const s=window.__cronqInputLease={bound:null,epoch:1,lease:1,ready:false};
+ addEventListener('focusin',e=>{if(s.bound&&e.target!==s.bound){s.ready=false;++s.epoch;}},true);
+ const gate=e=>{if(s.lease&&(!s.ready||e.target!==s.bound||!s.bound?.isConnected)){
+   e.preventDefault();e.stopImmediatePropagation();}};
+ for(const t of ['keydown','keyup','keypress','beforeinput','paste','cut','copy'])addEventListener(t,gate,true);
+})())JS";
+int g_boundView = -1;
+unsigned g_boundController = 0;
+uint64_t g_boundSession = 0;
+std::string g_boundEpoch;
+bool g_bindingPending = false;
 struct View {
     HWND host = nullptr;
     ComPtr<ICoreWebView2Controller> controller;
     ComPtr<ICoreWebView2> core;
     std::vector<std::function<void()>> detach;
     unsigned generation = 0;
-    bool creating = false, loading = false, scriptReady = true, hoverPending = false;
+    bool creating = false, loading = false, scriptReady = true, hoverPending = false, guardReady = false;
     bool layoutValid = false, visible = false;
     RECT placement{};
     std::string uri, title, pending;
@@ -91,6 +106,7 @@ View& Active() { return g.views[ActiveIndex()]; }
 void UpdateLayout();
 void CreateView(int i);
 void CloseView(int i) {
+    if (i != kUi && (i == g_boundView || i == (HasPopup()?kPopup:ActiveIndex()))) input_delivery::Boundary();
     auto& v = g.views[i];
     ++v.generation;
     v.creating = false;
@@ -213,6 +229,7 @@ void PopupRequested(int source, ICoreWebView2NewWindowRequestedEventArgs* args) 
         return;
     }
     if (!Check(args->put_Handled(TRUE), "popup handled")) return;
+    input_delivery::Boundary();
     ClosePopup();
     auto pending = std::make_shared<PendingPopup>();
     pending->args = args;
@@ -277,6 +294,7 @@ bool ConfigureView(int i) {
             return;
         }
         if (i == kUi) ui::Reset();
+        if (i != kUi && (i == g_boundView || i == (HasPopup()?kPopup:ActiveIndex()))) input_delivery::Boundary();
         g.views[i].loading = true;
         ui::PushState();
     });
@@ -429,90 +447,131 @@ LRESULT CALLBACK ViewHostProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
 }
 void CreateView(int i) {
     if (g_shuttingDown || !g.environment || g.views[i].creating || g.views[i].controller) return;
-    auto& v = g.views[i];
+    auto &v = g.views[i];
     v.creating = true;
     unsigned gen = ++v.generation;
     // Give each controller its own native host. Sibling WebView2 controllers
     // sharing one parent can reorder their internal child HWNDs when resized,
     // leaving the full-window black UI surface above the remote page.
-    WNDCLASSW hostClass{};hostClass.hInstance=GetModuleHandleW(nullptr);hostClass.lpszClassName=L"CronqWebViewHost";hostClass.lpfnWndProc=ViewHostProc;
+    WNDCLASSW hostClass{};
+    hostClass.hInstance = GetModuleHandleW(nullptr);
+    hostClass.lpszClassName = L"CronqWebViewHost";
+    hostClass.lpfnWndProc = ViewHostProc;
     RegisterClassW(&hostClass);
     v.host = CreateWindowExW(WS_EX_NOACTIVATE, L"CronqWebViewHost", L"", WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
                              0, 0, 1, 1, g_parent, nullptr, GetModuleHandleW(nullptr), nullptr);
-    if (!v.host) { Fail("Create view host", HRESULT_FROM_WIN32(GetLastError())); return; }
+    if (!v.host) {
+        Fail("Create view host", HRESULT_FROM_WIN32(GetLastError()));
+        return;
+    }
     Log("CHAT", "Creating controller view=%d generation=%u", i, gen);
-    auto handler = MakeHandler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler, HRESULT,
-                               ICoreWebView2Controller*>([i, gen](
-                                                             HRESULT hr,
-                                                             ICoreWebView2Controller* controller) -> HRESULT {
-        if (g_shuttingDown || g.views[i].generation != gen) {
-            if (controller) Check(controller->Close(), "stale controller Close");
-            return S_OK;
-        }
-        auto& view = g.views[i];
-        view.creating = false;
-        if (FAILED(hr) || !controller) {
-            Fail("CreateCoreWebView2Controller", FAILED(hr) ? hr : E_POINTER);
-            return S_OK;
-        }
-        view.controller = controller;
-        view.scriptReady = i != kChat;
-        if (!Check(controller->put_IsVisible(FALSE), "initial visibility") ||
-            !Check(controller->get_CoreWebView2(view.core.ReleaseAndGetAddressOf()), "get_CoreWebView2") ||
-            !ConfigureView(i)) {
-            Fail("ConfigureView", E_FAIL);
-            return S_OK;
-        }
-        Log("CHAT", "Controller created view=%d", i);
-        RefreshAppearance();
-        ResizeHost();
-        if (i == kPopup) {
-            auto pending = g.popup;
-            if (pending && pending->args) {
-                Check(pending->args->put_NewWindow(view.core.Get()), "popup put_NewWindow");
-                pending->Complete();
-            }
-            g.popup.reset();
-        } else if (i == kChat) {
-            // Navigate only after script registration finishes, so the first document receives it.
-            auto scriptDone = MakeHandler<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler,
-                                          HRESULT, LPCWSTR>([gen](HRESULT result, LPCWSTR) -> HRESULT {
-                if (!Live(kChat, gen)) return S_OK;
-                Check(result, "AddScript completed"); // optional Enter helper must not block the page
-                auto& chat = g.views[kChat];
-                chat.scriptReady = true;
-                std::string url = chat.pending.empty() ? "https://chatgpt.com" : chat.pending;
-                chat.pending.clear();
-                Navigate(chat, url);
+    auto handler =
+        MakeHandler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler, HRESULT, ICoreWebView2Controller *>(
+            [i, gen](HRESULT hr, ICoreWebView2Controller *controller) -> HRESULT {
+                if (g_shuttingDown || g.views[i].generation != gen) {
+                    if (controller)
+                        Check(controller->Close(), "stale controller Close");
+                    return S_OK;
+                }
+                auto &view = g.views[i];
+                view.creating = false;
+                if (FAILED(hr) || !controller) {
+                    Fail("CreateCoreWebView2Controller", FAILED(hr) ? hr : E_POINTER);
+                    return S_OK;
+                }
+                view.controller = controller;
+                view.scriptReady = i != kChat;
+                if (!Check(controller->put_IsVisible(FALSE), "initial visibility") ||
+                    !Check(controller->get_CoreWebView2(view.core.ReleaseAndGetAddressOf()), "get_CoreWebView2") ||
+                    !ConfigureView(i)) {
+                    Fail("ConfigureView", E_FAIL);
+                    return S_OK;
+                }
+                Log("CHAT", "Controller created view=%d", i);
+                RefreshAppearance();
+                ResizeHost();
+                if (i == kPopup) {
+                    auto pending = g.popup;
+                    auto guardDone =
+                        MakeHandler<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler, HRESULT, LPCWSTR>(
+                            [gen, pending](HRESULT result, LPCWSTR) -> HRESULT {
+                                if (Live(kPopup, gen) && SUCCEEDED(result)) {
+                                    g.views[kPopup].guardReady = true;
+                                    if (pending && pending->args)
+                                        Check(pending->args->put_NewWindow(g.views[kPopup].core.Get()),
+                                              "popup put_NewWindow");
+                                } else
+                                    Check(result, "popup typing guard registration");
+                                if (pending)
+                                    pending->Complete();
+                                if (g.popup == pending)
+                                    g.popup.reset();
+                                return S_OK;
+                            });
+                    const auto guardHr = view.core->AddScriptToExecuteOnDocumentCreated(kTypingGuard, guardDone.Get());
+                    if (FAILED(guardHr))
+                        guardDone->Invoke(guardHr, nullptr);
+                } else if (i == kChat) {
+                    auto guardDone =
+                        MakeHandler<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler, HRESULT, LPCWSTR>(
+                            [gen](HRESULT result, LPCWSTR) -> HRESULT {
+                                if (!Live(kChat, gen))
+                                    return S_OK;
+                                if (!Check(result, "typing guard registration"))
+                                    return S_OK;
+                                g.views[kChat].guardReady = true;
+                                // Navigate only after script registration finishes, so the first document receives it.
+                                auto scriptDone =
+                                    MakeHandler<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler,
+                                                HRESULT, LPCWSTR>([gen](HRESULT result, LPCWSTR) -> HRESULT {
+                                        if (!Live(kChat, gen))
+                                            return S_OK;
+                                        Check(result,
+                                              "AddScript completed"); // optional Enter helper must not block the page
+                                        auto &chat = g.views[kChat];
+                                        chat.scriptReady = true;
+                                        std::string url = chat.pending.empty() ? "https://chatgpt.com" : chat.pending;
+                                        chat.pending.clear();
+                                        Navigate(chat, url);
+                                        return S_OK;
+                                    });
+                                HRESULT helperHr = g.views[kChat].core->AddScriptToExecuteOnDocumentCreated(
+                                    Widen(chat_logic::ChatGptUserScript() + ";" + chat_logic::NoTooltipScript() + ";" +
+                                          theme::WebScript())
+                                        .c_str(),
+                                    scriptDone.Get());
+                                if (!Check(helperHr, "AddScriptToExecuteOnDocumentCreated")) {
+                                    auto &chat = g.views[kChat];
+                                    chat.scriptReady = true;
+                                    Navigate(chat, chat.pending.empty() ? "https://chatgpt.com" : chat.pending);
+                                }
+                                return S_OK;
+                            });
+                    const auto guardHr = view.core->AddScriptToExecuteOnDocumentCreated(kTypingGuard, guardDone.Get());
+                    if (FAILED(guardHr))
+                        guardDone->Invoke(guardHr, nullptr);
+                } else {
+                    std::string url = "https://cronq.ui/index.html";
+                    view.pending.clear();
+                    Navigate(view, url);
+                }
+                UpdateLayout();
+                ui::PushState();
                 return S_OK;
             });
-            hr = view.core->AddScriptToExecuteOnDocumentCreated(
-                Widen(chat_logic::ChatGptUserScript() + ";" + chat_logic::NoTooltipScript() + ";" +
-                      theme::WebScript()).c_str(),
-                scriptDone.Get());
-            if (!Check(hr, "AddScriptToExecuteOnDocumentCreated")) {
-                view.scriptReady = true;
-                Navigate(view, view.pending.empty() ? "https://chatgpt.com" : view.pending);
-            }
-        } else {
-            std::string url = "https://cronq.ui/index.html";
-            view.pending.clear();
-            Navigate(view, url);
-        }
-        UpdateLayout();
-        ui::PushState();
-        return S_OK;
-    });
     HRESULT hr = g.environment->CreateCoreWebView2Controller(v.host, handler.Get());
-    if (FAILED(hr)) Fail("CreateCoreWebView2Controller start", hr);
+    if (FAILED(hr))
+        Fail("CreateCoreWebView2Controller start", hr);
 }
 void UpdateLayout() {
-    if (g_shuttingDown) return;
+    if (g_shuttingDown)
+        return;
     RECT client{};
     GetClientRect(g_parent, &client);
     for (int i = 0; i < 3; ++i) {
-        auto& v = g.views[i];
-        if (!v.controller) continue;
+        auto &v = g.views[i];
+        if (!v.controller)
+            continue;
         // Keep the selected controller ready for CDP typing behind the hidden parent.
         bool visible = (g.muted && input::GetTypingTarget() != input::TypingTarget::Overlay) ? false
                      : i == kUi ? g.uiLoaded
@@ -661,6 +720,7 @@ bool IsUiVisible() {
 }
 const std::string& FailureReason() { return g_failure; }
 void SetActiveApp(const std::string& name) {
+    if(g_app!=name)input_delivery::Boundary();
     g_app = name;
     if (input::GetTypingTarget() == input::TypingTarget::Overlay) PrepareTypingTarget();
 #ifdef CRONQ_WEBVIEW2
@@ -855,48 +915,139 @@ void CheckTypingHover() {
         std::to_string(bounds.right)+","+std::to_string(bounds.bottom)+")";
     unsigned generation=view.generation;
     view.hoverPending=true;
-    auto done=MakeHandler<ICoreWebView2ExecuteScriptCompletedHandler,HRESULT,LPCWSTR>(
-        [index,generation,point](HRESULT hr,LPCWSTR result)->HRESULT {
-            if(Live(index,generation))g.views[index].hoverPending=false;
+    auto done = MakeHandler<ICoreWebView2ExecuteScriptCompletedHandler, HRESULT, LPCWSTR>(
+        [index, generation, point](HRESULT hr, LPCWSTR result) -> HRESULT {
+            if (Live(index, generation))
+                g.views[index].hoverPending = false;
             POINT now{};
-            if(!Live(index,generation)||FAILED(hr)||!result||wcscmp(result,L"true")||
-               !GetCursorPos(&now)||now.x!=point.x||now.y!=point.y||!overlay::IsVisible()||hotkey::IsLocked()||
-               input::GetGhostMode()!=input::GhostMode::Off||input::GetTypingTarget()!=input::TypingTarget::None)return S_OK;
-            if(HoverAllowed(index,now)) input::SetTypingTarget(input::TypingTarget::Overlay);
+            if (!Live(index, generation) || FAILED(hr) || !result || wcscmp(result, L"true") || !GetCursorPos(&now) ||
+                now.x != point.x || now.y != point.y || !overlay::IsVisible() || hotkey::IsLocked() ||
+                input::GetGhostMode() != input::GhostMode::Off || input::GetTypingTarget() != input::TypingTarget::None)
+                return S_OK;
+            if (HoverAllowed(index, now))
+                input::SetTypingTarget(input::TypingTarget::Overlay);
             return S_OK;
         });
-    if(FAILED(view.core->ExecuteScript(Widen(js).c_str(),done.Get())))view.hoverPending=false;
+    if (FAILED(view.core->ExecuteScript(Widen(js).c_str(), done.Get())))
+        view.hoverPending = false;
 #endif
 }
 
+void InvalidateTypingBinding() {
+#ifdef CRONQ_WEBVIEW2
+    g_boundView = -1;
+    g_boundEpoch.clear();
+    g_bindingPending = false;
+#endif
+}
+bool TypingBindingReady() {
+#ifdef CRONQ_WEBVIEW2
+    return g_boundView >= 0 && g_boundView == (HasPopup() ? kPopup : ActiveIndex()) &&
+           g_boundSession == input_delivery::Generation() && Live(g_boundView, g_boundController);
+#else
+    return false;
+#endif
+}
 void PrepareTypingTarget() {
 #ifdef CRONQ_WEBVIEW2
-    if (g_shuttingDown || (g_app != "chatgpt" && !HasPopup())) return;
-    auto* target = GetCurrentKeyTarget();
-    if (!target) return;
-    // DOM focus selects an editor inside the existing controller. Never activate the
-    // HWND or call MoveFocus: Windows foreground focus must stay in the user's app.
-    const wchar_t* script = LR"JS((()=>{
-      const editable=e=>e && !e.disabled && !e.readOnly && e.getClientRects().length &&
-        (e.isContentEditable || e.tagName==='TEXTAREA' ||
-         (e.tagName==='INPUT' && /^(text|search|email|url|tel|number|password)$/i.test(e.type)));
-      if(editable(document.activeElement)) return;
-      const preferred=document.querySelector('#prompt-textarea');
-      const editor=editable(preferred)?preferred:
-        [...document.querySelectorAll('textarea,input,[contenteditable]')].find(editable);
-      if(editor) editor.focus({preventScroll:true});
+    if (input_delivery::Busy() || g_shuttingDown || input::GetTypingTarget() != input::TypingTarget::Overlay ||
+        (g_app != "chatgpt" && !HasPopup()))
+        return;
+    const int index = HasPopup() ? kPopup : ActiveIndex();
+    auto &view = g.views[index];
+    if (!view.core || !view.guardReady || view.loading || g_bindingPending)
+        return;
+    g_bindingPending = true;
+    const auto session = input_delivery::Generation();
+    const auto controller = view.generation;
+    // Only DOM focus changes. Never activate a window or MoveFocus into WebView.
+    std::wstring script = std::wstring(kTypingGuard) + LR"JS(;(()=>{
+      const s=window.__cronqInputLease;
+      const editable=e=>e&&!e.disabled&&!e.readOnly&&e.getClientRects().length&&
+        (e.isContentEditable||e.tagName==='TEXTAREA'||
+         (e.tagName==='INPUT'&&/^(text|search|email|url|tel|number|password)$/i.test(e.type)));
+      let editor=document.activeElement;
+      if(editor&&(editor.tagName==='IFRAME'||editor.shadowRoot?.activeElement))return null;
+      if(!editable(editor)){
+        const preferred=document.querySelector('#prompt-textarea');
+        editor=editable(preferred)?preferred:[...document.querySelectorAll('textarea,input,[contenteditable]')].find(editable);
+        if(editor)editor.focus({preventScroll:true});
+      }
+      if(!editable(editor))return null;
+      s.bound=editor;s.ready=true;s.lease=1;
+      return s.epoch;
     })())JS";
-    auto done = MakeHandler<ICoreWebView2ExecuteScriptCompletedHandler,HRESULT,LPCWSTR>(
-        [](HRESULT hr,LPCWSTR)->HRESULT { Check(hr,"prepare typing target"); return S_OK; });
-    Check(target->ExecuteScript(script,done.Get()),"prepare typing target ExecuteScript");
+    auto done = MakeHandler<ICoreWebView2ExecuteScriptCompletedHandler, HRESULT, LPCWSTR>(
+        [index, session, controller](HRESULT hr, LPCWSTR result) -> HRESULT {
+            if (session != input_delivery::Generation() || !Live(index, controller))
+                return S_OK;
+            g_bindingPending = false;
+            const auto value = result ? Narrow(result) : "null";
+            if (SUCCEEDED(hr) && value != "null" && !value.empty()) {
+                g_boundView = index;
+                g_boundController = controller;
+                g_boundSession = session;
+                g_boundEpoch = value;
+            }
+            return S_OK;
+        });
+    if (FAILED(view.core->ExecuteScript(script.c_str(), done.Get())))
+        g_bindingPending = false;
 #endif
+}
+void CheckTypingBinding(std::function<void(bool)> done) {
+#ifdef CRONQ_WEBVIEW2
+    if (g_boundView < 0 || g_boundSession != input_delivery::Generation() || !Live(g_boundView, g_boundController) ||
+        g.views[g_boundView].loading) {
+        done(false);
+        return;
+    }
+    const auto session = g_boundSession;
+    const int index = g_boundView;
+    const auto controller = g_boundController;
+    std::string script = "(()=>{const s=window.__cronqInputLease;return !!(s&&s.ready&&s.bound?.isConnected&&"
+                         "s.bound===document.activeElement&&s.epoch===" +
+                         g_boundEpoch + ");})()";
+    auto callback = MakeHandler<ICoreWebView2ExecuteScriptCompletedHandler, HRESULT, LPCWSTR>(
+        [done, session, index, controller](HRESULT hr, LPCWSTR result) -> HRESULT {
+            done(SUCCEEDED(hr) && result && std::wstring(result) == L"true" &&
+                 session == input_delivery::Generation() && Live(index, controller));
+            return S_OK;
+        });
+    if (FAILED(g.views[index].core->ExecuteScript(Widen(script).c_str(), callback.Get())))
+        done(false);
+#else
+    done(false);
+#endif
+}
+namespace {
+std::function<void(bool)> g_bufferedCompletion;
+void FinishBuffered(HRESULT hr) {
+    auto done = std::exchange(g_bufferedCompletion, {});
+    g_bufferedCompletion = {};
+    if (done)
+        done(SUCCEEDED(hr));
+}
+} // namespace
+void DispatchBufferedKey(WPARAM vk, LPARAM packed, bool clipboard, std::function<void(bool)> done) {
+    g_bufferedCompletion = std::move(done);
+    if (clipboard)
+        DispatchClipboardAction(vk, packed);
+    else
+        DispatchKeyEvent(vk, packed);
+    // Modifiers, missing controllers and clipboard image/text paths need no CDP
+    // acknowledgement. CDP dispatch moves this completion into its callback.
+    if (g_bufferedCompletion)
+        FinishBuffered(S_OK);
 }
 
 void DispatchKeyEvent(WPARAM vk, LPARAM lParam) {
 #ifdef CRONQ_WEBVIEW2
-    if (g_shuttingDown) return;
-    ICoreWebView2* target = GetCurrentKeyTarget();
-    if (!target) return;
+    if (g_shuttingDown)
+        return;
+    ComPtr<ICoreWebView2> target = GetCurrentKeyTarget();
+    if (!target)
+        return;
 
     bool isDown = (lParam & 1) != 0;
     bool autoRepeat = (lParam & (1 << 25)) != 0;
@@ -957,12 +1108,13 @@ void DispatchKeyEvent(WPARAM vk, LPARAM lParam) {
 
     std::wstring params = Widen(ss.str());
     auto handler = MakeHandler<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler, HRESULT, PCWSTR>(
-        [](HRESULT hr, PCWSTR) -> HRESULT {
+        [done=std::exchange(g_bufferedCompletion,{})](HRESULT hr, PCWSTR) -> HRESULT {
             Check(hr, "CDP input completion");
+            if(done)done(SUCCEEDED(hr));
             return S_OK;
         });
-    Check(target->CallDevToolsProtocolMethod(L"Input.dispatchKeyEvent", params.c_str(), handler.Get()),
-          "Input.dispatchKeyEvent");
+    const HRESULT dispatchHr=target->CallDevToolsProtocolMethod(L"Input.dispatchKeyEvent", params.c_str(), handler.Get());
+    if(FAILED(dispatchHr)){Check(dispatchHr,"Input.dispatchKeyEvent");handler->Invoke(dispatchHr,L"{}");}
 #else
     (void)vk;
     (void)lParam;
@@ -972,7 +1124,7 @@ void DispatchKeyEvent(WPARAM vk, LPARAM lParam) {
 void DispatchClipboardAction(WPARAM vk, LPARAM lParam) {
 #ifdef CRONQ_WEBVIEW2
     if (g_shuttingDown) return;
-    ICoreWebView2* target = GetCurrentKeyTarget();
+    ComPtr<ICoreWebView2> target = GetCurrentKeyTarget();
     if (!target) return;
 
     bool isDown = (lParam & 1) != 0;
@@ -984,13 +1136,13 @@ void DispatchClipboardAction(WPARAM vk, LPARAM lParam) {
                            "\",\"windowsVirtualKeyCode\":" + std::to_string(static_cast<int>(vk)) +
                            ",\"modifiers\":2}";
         auto handler = MakeHandler<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler, HRESULT, PCWSTR>(
-            [](HRESULT hr, PCWSTR) -> HRESULT {
+            [done=std::exchange(g_bufferedCompletion,{})](HRESULT hr, PCWSTR) -> HRESULT {
+                if(done)done(SUCCEEDED(hr));
                 Check(hr, "CDP input completion");
                 return S_OK;
             });
-        Check(
-            target->CallDevToolsProtocolMethod(L"Input.dispatchKeyEvent", Widen(json).c_str(), handler.Get()),
-            "clipboard dispatch");
+        const auto hr=target->CallDevToolsProtocolMethod(L"Input.dispatchKeyEvent", Widen(json).c_str(), handler.Get());
+        if(FAILED(hr))handler->Invoke(hr,L"{}");
         return;
     }
 
@@ -1014,12 +1166,13 @@ void DispatchClipboardAction(WPARAM vk, LPARAM lParam) {
                        "\",\"windowsVirtualKeyCode\":" + std::to_string(static_cast<int>(vk)) +
                        ",\"modifiers\":2,\"commands\":[\"" + cmd + "\"]}";
     auto handler = MakeHandler<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler, HRESULT, PCWSTR>(
-        [](HRESULT hr, PCWSTR) -> HRESULT {
+        [done=std::exchange(g_bufferedCompletion,{})](HRESULT hr, PCWSTR) -> HRESULT {
+            if(done)done(SUCCEEDED(hr));
             Check(hr, "CDP input completion");
             return S_OK;
         });
-    Check(target->CallDevToolsProtocolMethod(L"Input.dispatchKeyEvent", Widen(json).c_str(), handler.Get()),
-          "clipboard dispatch");
+    const auto hr=target->CallDevToolsProtocolMethod(L"Input.dispatchKeyEvent", Widen(json).c_str(), handler.Get());
+    if(FAILED(hr))handler->Invoke(hr,L"{}");
 #else
     (void)vk;
     (void)lParam;
@@ -1029,7 +1182,7 @@ void DispatchClipboardAction(WPARAM vk, LPARAM lParam) {
 void PasteImageOrText() {
 #ifdef CRONQ_WEBVIEW2
     if (g_shuttingDown) return;
-    ICoreWebView2* target = GetCurrentKeyTarget();
+    ComPtr<ICoreWebView2> target = GetCurrentKeyTarget();
     if (!target) return;
 
     std::string b64Png;
@@ -1097,6 +1250,8 @@ void PasteImageOrText() {
             "});\n"
             "    var dt = new DataTransfer();\n"
             "    dt.items.add(file);\n"
+            "    var lease=window.__cronqInputLease;\n"
+            "    if(lease&&lease.lease&&(!lease.ready||lease.bound!==document.activeElement||!lease.bound?.isConnected))return;\n"
             "    var target = document.activeElement || document.body;\n"
             "    var pasteEvent = new ClipboardEvent('paste', {\n"
             "      clipboardData: dt,\n"
@@ -1109,23 +1264,25 @@ void PasteImageOrText() {
             "  }\n"
             "})();";
         auto handler = MakeHandler<ICoreWebView2ExecuteScriptCompletedHandler, HRESULT, LPCWSTR>(
-            [](HRESULT hr, LPCWSTR) -> HRESULT {
+            [done=std::exchange(g_bufferedCompletion,{})](HRESULT hr, LPCWSTR) -> HRESULT {
+                if(done)done(SUCCEEDED(hr));
                 Check(hr, "image paste completion");
                 return S_OK;
             });
-        Check(target->ExecuteScript(Widen(js).c_str(), handler.Get()), "image paste ExecuteScript");
+        const auto hr=target->ExecuteScript(Widen(js).c_str(),handler.Get());
+        if(FAILED(hr))handler->Invoke(hr,L"null");
     } else {
         std::string json =
             "{\"type\":\"rawKeyDown\",\"key\":\"v\",\"code\":\"KeyV\","
             "\"windowsVirtualKeyCode\":86,\"modifiers\":2,\"commands\":[\"paste\"]}";
         auto handler = MakeHandler<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler, HRESULT, PCWSTR>(
-            [](HRESULT hr, PCWSTR) -> HRESULT {
+            [done=std::exchange(g_bufferedCompletion,{})](HRESULT hr, PCWSTR) -> HRESULT {
+                if(done)done(SUCCEEDED(hr));
                 Check(hr, "CDP input completion");
                 return S_OK;
             });
-        Check(
-            target->CallDevToolsProtocolMethod(L"Input.dispatchKeyEvent", Widen(json).c_str(), handler.Get()),
-            "clipboard dispatch");
+        const auto hr=target->CallDevToolsProtocolMethod(L"Input.dispatchKeyEvent",Widen(json).c_str(),handler.Get());
+        if(FAILED(hr))handler->Invoke(hr,L"{}");
     }
 #endif
 }

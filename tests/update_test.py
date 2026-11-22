@@ -56,11 +56,17 @@ class UpdateTest(unittest.TestCase):
             with self.assertRaises(ValueError):u.install(files,home,home/'data',home/'config')
             self.assertEqual(binary.read_bytes(),b'old')
     def test_checked_in_defaults_and_version_match(self):
-        import ast,re
+        import ast,configparser,re
         src=(ROOT/'src/config.c').read_text();block=src.split('const char *default_ini =',1)[1].split(';',1)[0]
         ini=''.join(ast.literal_eval(t) for t in re.findall(r'"(?:[^"\\]|\\.)*"',block))
         self.assertEqual(ini,(ROOT/'shared/fixtures/config_defaults.ini').read_text())
-        self.assertEqual(ini,(ROOT/'windows/tests/fixtures/config_defaults.ini').read_text())
+        # Shortcut comments differ by platform (Linux Alt, Windows Shift).
+        # All actual sections, keys and values must still agree exactly.
+        linux=configparser.ConfigParser(interpolation=None);linux.read_string(ini)
+        windows=configparser.ConfigParser(interpolation=None)
+        windows.read_string((ROOT/'windows/tests/fixtures/config_defaults.ini').read_text())
+        self.assertEqual({s:dict(linux[s]) for s in linux},
+                         {s:dict(windows[s]) for s in windows})
         self.assertEqual((ROOT/'VERSION').read_text(),(ROOT/'windows/VERSION').read_text())
 
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -14,7 +14,7 @@ std::string PickSnapName(const std::vector<std::string>& existingNames, const st
 
 // Determines which files should be deleted from the snapshot folder given existing filenames and keepCount.
 // Filters for names matching "snap-*.png", sorts ascending, and returns the oldest entries exceeding keepCount.
-// If keepCount <= 0, default 20 is used.
+// Zero keeps all files; negative values fall back to 20.
 std::vector<std::string> FilesToPrune(const std::vector<std::string>& existingNames, int keepCount);
 
 // Standard RFC 4648 Base64 encoder for image payloads.

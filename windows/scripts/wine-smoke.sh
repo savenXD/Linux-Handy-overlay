@@ -62,7 +62,7 @@ for test in config_test parity_config_test; do
 done
 
 echo "== Phase 2 pure logic tests"
-for test in capture_logic_test chat_logic_test jsonlite_test log_rotate_test geometry_test snap_logic_test ini_writer_test key_translate_test input_logic_test lock_logic_test recovery_logic_test purge_logic_test update_logic_test image_logic_test image_codec_test crash_report_test; do
+for test in capture_logic_test chat_logic_test jsonlite_test log_rotate_test geometry_test snap_logic_test ini_writer_test key_translate_test input_logic_test keyboard_health_test keyboard_stream_test lock_logic_test recovery_logic_test purge_logic_test update_logic_test image_logic_test image_codec_test crash_report_test; do
     if out=$(timeout 60 wine "$BIN/$test.exe" 2>/dev/null | tr -d '\r'); then
         printf '%s\n' "$out"
         check "$test" "$out" "all checks passed"
@@ -93,19 +93,19 @@ check "status reports running + visible" "$(cli status)" "VISIBLE=TRUE"
 check "default geometry fits the 1280x800 desktop" "$(cli --get-geometry)" "W=327 H=280"
 
 echo "== hotkeys through the low-level hook (SendInput)"
-keys alt+x;  expect "Alt+X hides"      "VISIBLE=FALSE" cli status
-keys alt+x;  expect "Alt+X shows"      "VISIBLE=TRUE" cli status
-keys alt+g;  expect "Alt+G ghost on"   "GHOST=GHOST" cli status
-keys alt+g;  expect "Alt+G ghost off"  "GHOST=SOLID" cli status
-keys alt+m;  expect "Alt+M overlay typing"  "MODE=OVERLAY" cli status
-keys alt+m;  expect "Alt+M normal typing"     "MODE=NORMAL" cli status
-keys alt+f;  expect "Alt+F fullscreen" "W=1280 H=800" cli --get-geometry
-keys alt+f;  expect "Alt+F restores"   "W=327 H=280" cli --get-geometry
-keys alt+d;  expect "Alt+D restores compact Home size" "W=327 H=280" cli --get-geometry
+keys shift+x;  expect "Shift+X hides"      "VISIBLE=FALSE" cli status
+keys shift+x;  expect "Shift+X shows"      "VISIBLE=TRUE" cli status
+keys shift+g;  expect "Shift+G ghost on"   "GHOST=GHOST" cli status
+keys shift+g;  expect "Shift+G ghost off"  "GHOST=SOLID" cli status
+keys shift+m;  expect "Shift+M overlay typing"  "MODE=OVERLAY" cli status
+keys shift+m;  expect "Shift+M normal typing"     "MODE=NORMAL" cli status
+keys shift+f;  expect "Shift+F fullscreen" "W=1280 H=800" cli --get-geometry
+keys shift+f;  expect "Shift+F restores"   "W=327 H=280" cli --get-geometry
+keys shift+d;  expect "Shift+D restores compact Home size" "W=327 H=280" cli --get-geometry
 before=$(grep -c "Toggling overlay" "$WORK/daemon.log")
-keys ctrl+alt+x; sleep 2
+keys ctrl+shift+x; sleep 2
 after=$(grep -c "Toggling overlay" "$WORK/daemon.log")
-check "Ctrl+Alt+X does NOT trigger" "$before" "$after"
+check "Ctrl+Shift+X does NOT trigger" "$before" "$after"
 
 echo "== CLI / IPC"
 cli --opacity 0.5 >/dev/null;  check "opacity command accepted (no crash)" "$(cli status)" "MODE="

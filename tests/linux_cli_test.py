@@ -73,6 +73,14 @@ try:
         raw=image.read_bytes();check('snapshot valid PNG and exact monitor dimensions',raw[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack('>II',raw[16:24])==(1280,900))
     clipboard_check=[root/'tests/linux_runtime_test','--clipboard-matches',snaps[-1]]
     check('clipboard pixels exactly match saved screenshot',subprocess.run(clipboard_check).returncode==0)
+    config['Snap']['snap_keep_count']='0'
+    with config_path.open('w') as stream:config.write(stream)
+    ipc('RELOAD_CONFIG')
+    for n in range(3):
+        ipc('SNAP');time.sleep(1.2)
+    snaps=sorted((data/'snaps').glob('snap-*.png'))
+    check('zero retention keeps every screenshot',len(snaps)==5)
+    clipboard_check=[root/'tests/linux_runtime_test','--clipboard-matches',snaps[-1]]
     previous={f.name:f.read_bytes() for f in snaps}
     subprocess.run(['xsetroot','-solid','black'],check=True)
     ipc('SNAP');time.sleep(.4)

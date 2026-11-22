@@ -123,6 +123,7 @@ void CheckAndRaise() {
     if (!self || !overlay::IsVisible()) return;
 
     g_inCheck = true;
+    overlay::ReconcileNativeState();
 
     bool needRaise = false;
     HWND offender = nullptr;

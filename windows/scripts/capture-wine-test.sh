@@ -44,15 +44,15 @@ base = next((Path(sys.argv[1])/'drive_c/users').glob('*/AppData/Local/cronq'))
 (base/'latest_snap_wgc_window.png').write_bytes(b'preserve-window')
 (Path(sys.argv[2])/'normal-hash').write_text(hashlib.sha256((base/'latest_snap.png').read_bytes()).hexdigest())
 PY
-wine "$BIN/sendkeys.exe" ctrl+alt+o ctrl+alt+shift+o alt+k alt+o alt+shift+o >/dev/null
+wine "$BIN/sendkeys.exe" alt+shift+o ctrl+alt+shift+o shift+k shift+o ctrl+shift+o >/dev/null
 if rg -q 'WGC .*experimental capture requested' "$WORK/daemon.log"; then
     echo 'FAIL modifier filtering or lock'; exit 1
 fi
-wine "$BIN/sendkeys.exe" alt+k+x >/dev/null
+wine "$BIN/sendkeys.exe" shift+k+x >/dev/null
 wine "$BIN/cronq.exe" hide >/dev/null
-wine "$BIN/sendkeys.exe" alt+o >/dev/null
+wine "$BIN/sendkeys.exe" shift+o >/dev/null
 for _ in {1..60}; do rg -q 'WGC test:' "$WORK/daemon.log" && break; sleep 0.1; done
-wine "$BIN/sendkeys.exe" alt+shift+o >/dev/null
+wine "$BIN/sendkeys.exe" ctrl+shift+o >/dev/null
 for _ in {1..60}; do rg -q 'WGC window test:' "$WORK/daemon.log" && break; sleep 0.1; done
 python3 - "$WINEPREFIX" "$WORK" <<'PY'
 from pathlib import Path

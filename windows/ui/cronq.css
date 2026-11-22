@@ -10,6 +10,7 @@ button:focus-visible { outline:2px solid var(--theme-text); outline-offset:-2px;
 .status-pills { display:flex; gap:4px; align-items:center; }
 .nav-pill { width:24px; height:30px; padding:0; display:flex; align-items:center; justify-content:center; border:0; background:transparent; border-radius:999px; }
 .nav-pill-dot { display:block; width:7px; height:7px; border-radius:50%; background:#737373; }
+.pill-shared .nav-pill-dot { background:#f59e0b; box-shadow:0 0 6px rgba(245,158,11,.7); }
 .pill-overlay .nav-pill-dot { background:#22c55e; box-shadow:0 0 5px #22c55e,0 0 12px rgba(34,197,94,.65); }
 .pill-ghost .nav-pill-dot { background:#a855f7; }
 .pill-grab-alert .nav-pill-dot { background:#ef4444; }

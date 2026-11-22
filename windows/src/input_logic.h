@@ -3,7 +3,7 @@
 namespace cronq {
 namespace input_logic {
 struct Context {
-    bool target = false, shield = false, ctrlOnly = false, hotkey = false;
+    bool target = false, shield = false, ctrlOnly = false, hotkey = false, shared = false;
     // Windows' own key state before this event: false means the key is really up, so a
     // remembered "held" entry is stale (its release went to a secure desktop or an elevated
     // window, where the hook never runs) and this press must be treated as a fresh one.
@@ -16,9 +16,11 @@ class Router {
    public:
     Route Key(unsigned vk, bool down, const Context&);
     void Reset() { held_.fill(Held::None); }
+    void PassKey(unsigned vk) { if (vk < held_.size()) held_[vk] = Held::Pass; }
+    void ShareKey(unsigned vk) { if (vk < held_.size()) held_[vk] = Held::Shared; }
 
    private:
-    enum class Held { None, Pass, Overlay, Shield, Hotkey };
+    enum class Held { None, Pass, Overlay, Shared, Shield, Hotkey };
     std::array<Held, 256> held_{};
 };
 
@@ -33,9 +35,13 @@ constexpr unsigned kTrackedKeys[] = {0xA4, 0xA5, 0x12,   // LMENU RMENU MENU
 // the hook swallowed are skipped: Windows never saw them go down, so it cannot confirm them.
 // osDown(vk) must return Windows' asynchronous key state (true = down).
 template <typename OsDown>
-void ClearStaleKeys(bool (&physicalDown)[256], const bool (&swallowed)[256], unsigned currentVk, OsDown osDown) {
+void ClearStaleKeys(bool (&physicalDown)[256], const bool (&swallowed)[256], unsigned currentVk, OsDown osDown,
+                    const bool* observedDown = nullptr) {
     for (unsigned vk : kTrackedKeys) {
-        if (vk == currentVk || !physicalDown[vk] || swallowed[vk]) continue;
+        // A downstream hook may consume a modifier after we observed its press.
+        // Windows then reports "up" even though it is physically held. Trust the
+        // observed sequence until release or an explicit continuity boundary.
+        if (vk == currentVk || !physicalDown[vk] || swallowed[vk] || (observedDown && observedDown[vk])) continue;
         if (!osDown(vk)) physicalDown[vk] = false;
     }
 }
