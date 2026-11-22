@@ -414,7 +414,19 @@ int RunCli(const std::vector<std::string>& args) {
                 return 1;
             }
             std::string okMsg = "Cronq: Switched to '" + name + "'.";
-            return Remote("APP " + name, okMsg.c_str());
+            std::string resp;
+            if (!ipc::Send("APP " + name, &resp)) {
+#ifdef CRONQ_CONSOLE
+                if (LaunchBackground(true) == 0) {
+                    Sleep(500);
+                    return Remote("APP " + name, okMsg.c_str());
+                }
+#endif
+                fprintf(stderr, "Error: Cronq is not running.\n");
+                return 1;
+            }
+            if (!okMsg.empty()) printf("%s\n", okMsg.c_str());
+            return 0;
         } else if (is("--back")) {
             return Remote("BACK", nullptr);
         } else if (is("--home")) {

@@ -1,3 +1,7 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
 #include "lm.h"
 
 #include <winsock2.h>
@@ -311,7 +315,7 @@ void Http(const std::string& url, const std::string& body, const std::wstring& e
 std::string Local(const std::string& route, const std::string& body = {}) {
     std::string result;
     DWORD status = 0;
-    Http("http://127.0.0.1:" + std::to_string(g_port) + route, body, {},
+    Http("http://127.0.0.1:" + std::to_string(g_port) + route, body, L"",
         [&](DWORD code, HINTERNET) { status = code; },
         [&](const char* data, size_t n) {
             if (result.size() + n > 16 * 1024 * 1024) throw std::runtime_error("The local response is too large.");
@@ -379,7 +383,7 @@ void Download() {
         if (!SetFilePointerEx(file.handle, position, nullptr, FILE_BEGIN)) throw std::runtime_error("Could not resume the download.");
         uint64_t received = offset, base = offset, started = GetTickCount64(), last = 0;
         Phase("downloading", "Downloading Qwen 2.5 Coder 1.5B");
-        if (offset < kModelBytes) Http(kModelUrl, {}, offset ? L"Range: bytes=" + std::to_wstring(offset) + L"-\r\n" : L"",
+        if (offset < kModelBytes) Http(kModelUrl, "", offset ? L"Range: bytes=" + std::to_wstring(offset) + L"-\r\n" : L"",
             [&](DWORD code, HINTERNET request) {
                 if (code != 200 && code != 206) throw std::runtime_error("Model download failed (HTTP " + std::to_string(code) + "). Retry when the service is available.");
                 if (code == 206) {
@@ -548,7 +552,7 @@ void Chat(const std::string& history, int id, int context) {
     StartServer(context);
     Phase("prefill", "Checking context and reading your message…");
     const auto prompt = Prompt(history);
-    const int count = TokenCount(prompt), reserve = std::min(512, context / 4);
+    const int count = TokenCount(prompt), reserve = (std::min)(512, context / 4);
     Notify("{\"type\":\"lm-tokens\",\"requestId\":" + std::to_string(id) + ",\"tokens\":" + std::to_string(count) + "}");
     if (count + reserve > context) throw std::runtime_error("This conversation uses " + std::to_string(count) +
         " tokens. Your context is " + std::to_string(context) + ", with " + std::to_string(reserve) +
@@ -564,8 +568,8 @@ void Chat(const std::string& history, int id, int context) {
     };
     try {
         Http("http://127.0.0.1:" + std::to_string(g_port) + "/completion",
-            "{\"prompt\":" + Quote(prompt) + ",\"n_predict\":" + std::to_string(std::min(4096, context - count - 8)) +
-            ",\"temperature\":0.2,\"stream\":true,\"cache_prompt\":true}", {},
+            "{\"prompt\":" + Quote(prompt) + ",\"n_predict\":" + std::to_string((std::min)(4096, context - count - 8)) +
+            ",\"temperature\":0.2,\"stream\":true,\"cache_prompt\":true}", L"",
             [](DWORD code, HINTERNET) { if (code != 200) throw std::runtime_error("The model could not generate a reply (HTTP " + std::to_string(code) + ")."); },
             [&](const char* data, size_t n) {
                 pending.append(data, n);
@@ -599,7 +603,7 @@ void Initialize() {
     g_state.context = context;
     g_state.model = FileSize(Model()) == kModelBytes;
     g_state.phase = g_state.model ? "downloaded" : "missing";
-    g_state.downloaded = g_state.model ? kModelBytes : std::min(FileSize(Model() + L".part"), kModelBytes);
+    g_state.downloaded = g_state.model ? kModelBytes : (std::min)(FileSize(Model() + L".part"), kModelBytes);
 }
 } // namespace
 

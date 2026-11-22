@@ -218,7 +218,7 @@ enum Hit {
     HitPillMode,
     HitPillGhost,
     HitGrip,
-    HitRecovery, HitPrevious, HitOverview, HitReload, HitReport,
+    HitRecovery, HitLmEntry, HitPrevious, HitOverview, HitReload, HitReport,
     HitEdge,  // see edge mask
 };
 constexpr int kEdgeL = 1, kEdgeR = 2, kEdgeT = 4, kEdgeB = 8;
@@ -232,7 +232,7 @@ RECT R(int l, int t, int r, int b) {
     return rc;
 }
 
-RECT g_recoveryHit{};
+RECT g_recoveryHit{}, g_lmHit{};
 Layout MakeLayout(int w, int h) {
     Layout lay{};
     lay.pillMode = R(w-S(64), h-S(38), w-S(40), h-S(8));
@@ -251,22 +251,15 @@ int HitTest(int x, int y, int* edgeMask) {
     RECT rc;
     GetClientRect(g_hwnd, &rc);
     Layout lay = MakeLayout(rc.right, rc.bottom);
-    if (theme::IsCamouflage()) {
-        if (In(lay.pillMode,x,y)) return HitPillMode;
-        if (In(lay.pillGhost,x,y)) return HitPillGhost;
-    }
-
-    if (!theme::IsCamouflage()) {
     if (In(lay.pillMode, x, y)) return HitPillMode;
     if (In(lay.pillGhost, x, y)) return HitPillGhost;
     if (In(lay.handleHit, x, y)) return HitHandle;
-    if (g_app=="home" && In(g_recoveryHit,x,y)) return HitRecovery;
-    for(int i=0;i<4;++i) if(In(lay.footer[i],x,y)) return HitPrevious+i;
+    if (g_app == "home" && In(g_recoveryHit, x, y)) return HitRecovery;
+    if (g_app == "home" && In(g_lmHit, x, y)) return HitLmEntry;
+    for (int i = 0; i < 4; ++i) if (In(lay.footer[i], x, y)) return HitPrevious + i;
     if (In(lay.grip, x, y)) {
         *edgeMask = kEdgeR | kEdgeB;
         return HitGrip;
-    }
-
     }
     int border = S(8);
     int mask = 0;
@@ -404,13 +397,17 @@ void Paint(HDC wndDc) {
     const wchar_t* line=L"Try recovery or reload the page.";
     Text(dc,fBody,line,R(S(8),y,w-S(8),y+S(18)),kMuted,DT_CENTER|DT_SINGLELINE);
     HGDIOBJ oldFont=SelectObject(dc,fBody);
-    SIZE total{},prefix{},word{};
+    SIZE total{},prefix{},word{},prefixLm{},wordLm{};
     GetTextExtentPoint32W(dc,line,(int)wcslen(line),&total);
     GetTextExtentPoint32W(dc,L"Try ",4,&prefix);
     GetTextExtentPoint32W(dc,L"recovery",8,&word);
+    GetTextExtentPoint32W(dc,L"Try recovery or ",16,&prefixLm);
+    GetTextExtentPoint32W(dc,L"reload",6,&wordLm);
     SelectObject(dc,oldFont);
     int left=(w-total.cx)/2+prefix.cx;
     g_recoveryHit=R(left,y,left+word.cx,y+S(18));
+    int leftLm=(w-total.cx)/2+prefixLm.cx;
+    g_lmHit=R(leftLm,y,leftLm+wordLm.cx,y+S(18));
     for(int i=0;i<4;++i) {
         const RECT& r=lay.footer[i];
         const bool enabled=i!=0||g_app!="home";
@@ -621,6 +618,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             const int hit=HitTest(x,y,&edges);
             if(hit==HitRecovery && g_app=="home") {
                 g_pressHit=HitNone; SwitchApp("chatgpt");
+            } else if(hit==HitLmEntry && g_app=="home") {
+                g_pressHit=HitNone; SwitchApp("lm");
             } else if (hit == HitHandle) {
                 g_pressHit = HitNone;
                 ToggleMaximizedHeight();
