@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory(prefix='cronq-lm-ui-') as work, sync_playwright
     page.locator('#lm-cancel-setup').click()
     assert event('lm-cancel')
     emit(downloaded=493024400)
-    assert page.locator('#lm-download').inner_text()=='Resume download'
+    assert page.locator('#lm-download').inner_text()=='Resume Qwen download'
     emit(phase='verifying',busy=True,downloaded=986048800,detail='Verifying')
     assert page.locator('#lm-progress-area').is_hidden()
     emit(phase='testing',busy=True,model=True,running=True,detail='Testing')
@@ -51,21 +51,16 @@ with tempfile.TemporaryDirectory(prefix='cronq-lm-ui-') as work, sync_playwright
     page.locator('#lm-run').click()
     assert event('lm-start')
     emit(phase='ready',model=True,running=True)
+    page.locator('#lm-settings-toggle').click()
     page.locator('#lm-rescan').click()
     assert event('lm-scan')
-    page.locator('#lm-settings-toggle').click()
-    page.locator('.lm-preset-btn[data-context="4096"]').click()
-    assert event('lm-context')['context']==4096
-    assert 'GB RAM' in page.locator('#lm-ram-estimate').inner_text()
-    page.locator('#lm-browse').click()
+    assert page.locator('#lm-ram-estimate').count()==0
+    page.locator('#lm-settings-browse').click()
     assert event('lm-browse')
-    assert event('lm-add')['path']=='C:\\Models\\browsed-model.gguf'
+    assert event('lm-add')['path'].endswith('browsed-model.gguf')
     page.locator('#lm-context').fill('8192')
     page.locator('#lm-context-apply').click()
     assert event('lm-context')['context']==8192
-    page.locator('#lm-model-path').fill('C:\\Models\\another.gguf')
-    page.locator('#lm-add').click()
-    assert event('lm-add')['path']=='C:\\Models\\another.gguf'
     emit(phase='ready',model=True,running=True,context=8192)
     page.locator('#lm-settings-toggle').click()
     large = 'def solve(x):\n\treturn x < 2  # 世界🙂\n' * 5000

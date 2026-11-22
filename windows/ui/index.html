@@ -14,50 +14,52 @@
 <section id="lab" class="page lab-page" hidden><iframe id="lab-frame" title="Python Lab"></iframe></section>
 <section id="lm" class="page lm-page" aria-label="LM Page" hidden>
   <div class="lm-topbar">
-    <div class="lm-brand"><span class="lm-mark" aria-hidden="true">✳</span><div><strong>LM Page</strong><span id="lm-model-label">Qwen 2.5 Coder · 1.5B</span></div></div>
-    <div class="lm-top-actions"><button id="lm-new" class="lm-icon-button" aria-label="New chat" title="New chat">＋</button><button id="lm-settings-toggle" class="lm-icon-button" aria-label="Model settings" aria-expanded="false" title="Model settings">⚙</button></div>
-  </div>
-  <div class="lm-modelbar"><div class="lm-select-wrap"><span class="lm-status-dot" id="lm-model-dot" aria-hidden="true"></span><select id="lm-model-select" aria-label="Local model"><option value="">Qwen 2.5 Coder · 1.5B</option></select></div><button id="lm-rescan" class="lm-icon-bar-btn" title="Rescan models" aria-label="Rescan models">⟳</button><button id="lm-run" class="lm-text-button" title="Start model · Alt+A+S">Start</button><button id="lm-kill" class="lm-text-button" title="Stop model · Alt+A+K" disabled>Stop</button></div>
-  <div id="lm-settings" class="lm-settings" hidden>
-    <div class="lm-setting-heading"><strong>Model settings</strong><span class="lm-tag">CPU</span></div>
-    <label for="lm-context">Context length <span id="lm-ram-estimate">~1.5 GB RAM</span></label>
-    <div class="lm-context-presets" id="lm-context-presets" role="group" aria-label="Context presets">
-      <button type="button" class="lm-preset-btn" data-context="1024">1K</button>
-      <button type="button" class="lm-preset-btn active" data-context="2048">2K</button>
-      <button type="button" class="lm-preset-btn" data-context="4096">4K</button>
-      <button type="button" class="lm-preset-btn" data-context="8192">8K</button>
-      <button type="button" class="lm-preset-btn" data-context="16384">16K</button>
-      <button type="button" class="lm-preset-btn" data-context="32768">32K</button>
+    <div class="lm-model">
+      <div class="lm-identity"><strong>Local models</strong><span id="lm-status" role="status"><i aria-hidden="true"></i><span>Setup</span></span></div>
+      <select id="lm-model-select" aria-label="Local model"><option value="">Choose a model</option></select>
     </div>
-    <form id="lm-context-form" class="lm-context-row"><input id="lm-context" type="number" inputmode="numeric" min="1024" max="32768" step="256" value="2048" required aria-describedby="lm-context-help"><button class="lm-secondary" id="lm-context-apply" type="submit">Apply</button></form>
-    <p id="lm-context-help">1,024–32,768 tokens, including the conversation and reply. Start with 2,048 on an 8 GB PC. Larger contexts use more RAM. Applying restarts a loaded model.</p>
-    <button id="lm-unload" class="lm-text-button" disabled>Stop model · Alt+A+K</button>
-    <div class="lm-setting-heading lm-installed-heading"><strong>Installed models</strong><button id="lm-scan" class="lm-text-button">Scan again</button></div>
-    <p>Detects GGUF models in common Ollama, LM Studio, Hugging Face, Downloads, and USB drives.</p>
-    <form id="lm-add-form" class="lm-add-form"><label for="lm-model-path">Add a GGUF file</label><input id="lm-model-path" type="text" placeholder="C:\Models\model.gguf" aria-label="GGUF model file path" autocomplete="off"><div class="lm-add-actions"><button id="lm-browse" class="lm-secondary" type="button" title="Browse for GGUF file">Browse…</button><button id="lm-add" class="lm-secondary" type="submit">Add model</button></div></form>
-    <button id="lm-download-qwen" class="lm-text-button">Download Qwen 2.5 Coder · 986 MB</button>
+    <button id="lm-run" class="lm-primary" title="Start model · Alt+A+S" disabled>Start</button>
+    <button id="lm-kill" class="lm-control" title="Stop model · Alt+A+K" hidden>Stop</button>
+    <button id="lm-new" class="lm-icon-button" aria-label="New chat" title="New chat">+</button>
+    <button id="lm-settings-toggle" class="lm-icon-button" aria-label="Model settings" aria-controls="lm-settings" aria-expanded="false" title="Model settings"><span aria-hidden="true">⋯</span></button>
+  </div>
+  <div id="lm-settings" class="lm-settings" hidden>
+    <h2>Model settings</h2>
+    <label for="lm-context">Context length</label>
+    <form id="lm-context-form" class="lm-context-row">
+      <input id="lm-context" type="number" inputmode="numeric" min="512" max="32768" step="1" value="2048" required aria-describedby="lm-context-help">
+      <button class="lm-control" id="lm-context-apply" type="submit">Apply</button>
+    </form>
+    <p id="lm-context-help">512–32,768 tokens for chat and replies. Larger values use more memory.</p>
+    <div class="lm-actions lm-settings-actions">
+      <button id="lm-settings-browse" class="lm-control" type="button">Browse…</button>
+      <button id="lm-rescan" class="lm-control" type="button">Scan</button>
+      <button id="lm-download-qwen" class="lm-text-button" type="button">Download Qwen · 986 MB</button>
+    </div>
   </div>
   <div id="lm-main" class="lm-main">
     <div id="lm-setup" class="lm-setup">
-      <div class="lm-setup-symbol" aria-hidden="true">↓</div><span class="lm-eyebrow">YOUR LOCAL WORKSPACE</span>
-      <h2>A small model.<br>A space for big ideas.</h2>
-      <p>Download once. Chat and code offline.</p>
-      <div class="lm-model-card"><strong id="lm-card-name">Qwen 2.5 Coder</strong><div class="lm-tags" id="lm-qwen-tags"><span class="lm-tag">1.5B</span><span class="lm-tag">Q4_K_M</span><span class="lm-tag">986 MB</span></div>
-        <button id="lm-download" class="lm-primary">Download model</button>
-        <div id="lm-progress-area" hidden><progress id="lm-progress" max="986048800" value="0" aria-label="Model download progress"></progress><div class="lm-progress-meta"><span id="lm-progress-size"></span><span id="lm-progress-percent"></span></div><p id="lm-progress-time" role="status"></p></div>
-        <button id="lm-start" class="lm-primary" hidden>Start &amp; test model</button>
-        <button id="lm-cancel-setup" class="lm-text-button" hidden>Pause download</button>
-        <p id="lm-setup-status" role="status">The CPU engine is included. Only the model is downloaded.</p>
+      <h2 id="lm-setup-title">Open a local model</h2>
+      <p id="lm-setup-status" role="status">Choose a GGUF file from this PC or a USB drive.</p>
+      <div class="lm-actions" id="lm-setup-actions">
+        <button id="lm-browse" class="lm-primary">Browse…</button>
+        <button id="lm-scan" class="lm-control">Scan</button>
       </div>
+      <button id="lm-download" class="lm-text-button">Download Qwen · 986 MB</button>
+      <div id="lm-progress-area" class="lm-progress-area" hidden>
+        <progress id="lm-progress" max="986048800" value="0" aria-label="Model download progress"></progress>
+        <div class="lm-progress-meta"><span id="lm-progress-size"></span><span id="lm-progress-percent"></span></div>
+        <p id="lm-progress-time" role="status"></p>
+      </div>
+      <button id="lm-cancel-setup" class="lm-control" hidden>Cancel</button>
     </div>
-    <div id="lm-empty" class="lm-empty" hidden><div class="lm-empty-mark" aria-hidden="true">✳</div><h2>What are we building?</h2><p>Bring a question, an idea,<br>or that code you’re working on.</p><div class="lm-suggestions"><button data-lm-prompt="Explain this code step by step:\n\n">Explain code <span>↗</span></button><button data-lm-prompt="Help me find the bug in this code:\n\n">Find a bug <span>↗</span></button></div></div>
+    <div id="lm-empty" class="lm-empty" hidden><h2>Start a conversation</h2><p>Ask a question or paste some code below.</p></div>
     <div id="lm-messages" class="lm-messages" role="log" aria-label="Conversation" aria-live="off"></div>
   </div>
-  <button id="lm-jump" class="lm-jump lm-secondary" hidden>Latest reply ↓</button>
+  <div class="lm-jump-anchor"><button id="lm-jump" class="lm-jump lm-control" hidden>Latest reply ↓</button></div>
   <div id="lm-feedback" class="lm-feedback" role="status" hidden></div>
   <form id="lm-chat-form" class="lm-composer-wrap">
-    <div class="lm-composer"><textarea id="prompt-textarea" rows="2" placeholder="Message Qwen… paste code or text" aria-label="Message Qwen" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="soft"></textarea><div class="lm-composer-tools"><button id="lm-paste" class="lm-text-button" type="button" aria-label="Paste text or code">Paste</button><button id="lm-clear" class="lm-text-button" type="button" aria-label="Clear draft" title="Clear draft" hidden>Clear</button><span id="lm-count" class="lm-count">0 characters</span><button id="lm-send" class="lm-send" type="submit" aria-label="Send message" disabled>↑</button><button id="lm-stop" class="lm-stop" type="button" hidden>Stop ■</button></div></div>
-    <div class="lm-composer-caption"><span id="lm-status"><i></i>Model not loaded</span><span>Enter ↵ · Shift+Enter ↵</span></div>
+    <div class="lm-composer"><textarea id="prompt-textarea" rows="2" placeholder="Message the model…" aria-label="Message the model" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="soft"></textarea><div class="lm-composer-tools"><button id="lm-paste" class="lm-text-button" type="button" aria-label="Paste text or code">Paste</button><button id="lm-clear" class="lm-text-button" type="button" aria-label="Clear draft" title="Clear draft" hidden>Clear</button><span id="lm-count" class="lm-count">0 characters</span><button id="lm-send" class="lm-send" type="submit" aria-label="Send message" disabled>↑</button><button id="lm-stop" class="lm-stop" type="button" hidden>Stop reply</button></div></div>
   </form>
 </section>
 <section id="chatgpt" class="page web-page" hidden><div class="content-slot"></div></section>

@@ -16,6 +16,7 @@
 #include <cstring>
 #include <functional>
 #include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <stdexcept>
 #include <thread>
@@ -31,12 +32,11 @@ constexpr uint64_t kModelBytes = 986048800;
 constexpr char kModelHash[] = "f530705d447660a4336c329981af164b471b60b974b1d808d57e8ec9fe23b239";
 constexpr char kModelUrl[] = "https://huggingface.co/bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/1af47f78b1f9b0c242fabe43f7a365d5a67f3207/Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf";
 constexpr size_t kMaxHistory = 4 * 1024 * 1024;
-std::mutex g_mutex, g_httpMutex;
+std::mutex g_mutex, g_processMutex;
 std::deque<std::string> g_events;
 std::thread g_worker;
 std::atomic<bool> g_busy{false}, g_cancel{false};
 std::atomic<bool> g_stopRequested{false};
-HINTERNET g_request = nullptr;
 HWND g_window = nullptr;
 HANDLE g_process = nullptr, g_job = nullptr;
 int g_port = 0, g_loadedContext = 0;
@@ -72,7 +72,7 @@ uint64_t FileSize(const std::wstring& path) {
 struct File {
     HANDLE handle = INVALID_HANDLE_VALUE;
     explicit File(HANDLE h) : handle(h) {}
-    ~File() { if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle); }
+    ~File() { if (handle && handle != INVALID_HANDLE_VALUE) CloseHandle(handle); }
 };
 void CheckCancel() { if (g_cancel) throw std::runtime_error("Cancelled"); }
 void Notify(const std::string& message) {
@@ -125,7 +125,27 @@ std::string ReadSmall(const std::filesystem::path& path) {
     std::string text(size,'\0');DWORD read=0;
     return file.handle!=INVALID_HANDLE_VALUE && ReadFile(file.handle,text.data(),DWORD(size),&read,nullptr) && read==size ? text : std::string();
 }
+std::wstring SavedModel() {
+    auto path = ReadSmall(Directory() + L"\\selected-model.txt");
+    if (!path.empty()) return Widen(path);
+    wchar_t legacy[32768]{};
+    GetPrivateProfileStringW(L"LM", L"Selected", L"", legacy, ARRAYSIZE(legacy),
+                             (Directory() + L"\\settings.ini").c_str());
+    return legacy;
+}
+bool SaveModel(const std::wstring& path) {
+    const auto target = Directory() + L"\\selected-model.txt";
+    const auto temporary = target + L".tmp";
+    const auto utf8 = Narrow(path);
+    std::ofstream stream(std::filesystem::path(temporary), std::ios::binary | std::ios::trunc);
+    stream.write(utf8.data(), utf8.size());
+    stream.close();
+    return stream && MoveFileExW(temporary.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+}
 void ScanModels() {
+    // Removable drives can disappear during enumeration. Avoid a system
+    // "No disk" prompt on the discovery worker.
+    SetThreadErrorMode(SEM_FAILCRITICALERRORS, nullptr);
     Phase("scanning","Looking for installed GGUF models…");
     std::vector<InstalledModel> found;
     auto add=[&](const std::wstring& path,const std::string& name,const std::string& source) {
@@ -137,10 +157,8 @@ void ScanModels() {
         found.push_back({canonical,name,source});
     };
     add(Model(),"Qwen 2.5 Coder · 1.5B","LM Page");
-    const auto settings=Directory()+L"\\settings.ini";
-    wchar_t saved[32768]{};
-    GetPrivateProfileStringW(L"LM",L"Selected",L"",saved,32768,settings.c_str());
-    if(saved[0])add(saved,Narrow(std::filesystem::path(saved).stem().wstring()),"Added file");
+    const auto saved = SavedModel();
+    if(!saved.empty())add(saved,Narrow(std::filesystem::path(saved).stem().wstring()),"Added file");
     const auto home=Env(L"USERPROFILE");
     std::vector<std::pair<std::wstring,std::string>> roots;
     if(!home.empty()) {
@@ -149,7 +167,11 @@ void ScanModels() {
         roots.push_back({home+L"\\.cache\\lm-studio\\models","LM Studio"});
         roots.push_back({home+L"\\.cache\\huggingface\\hub","Hugging Face"});
         roots.push_back({home+L"\\Downloads","Downloads"});
+        roots.push_back({home+L"\\Desktop","Desktop"});
+        roots.push_back({home+L"\\Documents","Documents"});
+        roots.push_back({home+L"\\.cronq\\models","Local Models"});
     }
+    roots.push_back({DataDir()+L"\\models","Local Models"});
     const auto programData = Env(L"ProgramData");
     if (!programData.empty()) {
         roots.push_back({programData + L"\\Ollama\\models", "Ollama"});
@@ -224,7 +246,7 @@ void ScanModels() {
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         g_models=std::move(found);g_scanned=true;
-        if(g_selected.empty() && saved[0])g_selected=saved;
+        if(g_selected.empty() && !saved.empty())g_selected=saved;
         if(!g_selected.empty() && !IsGguf(g_selected))g_selected.clear();
         // Prefer an existing model if our default has not been downloaded yet.
         if(g_selected.empty() && FileSize(Model())!=kModelBytes && !g_models.empty())g_selected=g_models.front().path;
@@ -233,25 +255,10 @@ void ScanModels() {
     Notify("{\"type\":\"lm-models\",\"models\":"+list+"}");
     Phase(Alive()?"ready":IsGguf(SelectedModel())?"downloaded":"missing","Installed model scan complete.");
 }
-void CloseRequest() {
-    std::lock_guard<std::mutex> lock(g_httpMutex);
-    if (g_request) { WinHttpCloseHandle(g_request); g_request = nullptr; }
-}
 struct Internet {
     HINTERNET handle;
     explicit Internet(HINTERNET h) : handle(h) {}
     ~Internet() { if (handle) WinHttpCloseHandle(handle); }
-};
-struct ActiveRequest {
-    HINTERNET handle;
-    explicit ActiveRequest(HINTERNET h) : handle(h) {
-        std::lock_guard<std::mutex> lock(g_httpMutex);
-        g_request = h;
-    }
-    ~ActiveRequest() {
-        std::lock_guard<std::mutex> lock(g_httpMutex);
-        if (g_request == handle) { WinHttpCloseHandle(handle); g_request = nullptr; }
-    }
 };
 std::string Header(HINTERNET h, DWORD kind) {
     DWORD bytes = 0;
@@ -261,7 +268,7 @@ std::string Header(HINTERNET h, DWORD kind) {
     if (!WinHttpQueryHeaders(h, kind, WINHTTP_HEADER_NAME_BY_INDEX, buffer.data(), &bytes, WINHTTP_NO_HEADER_INDEX)) return {};
     return Narrow(buffer.data());
 }
-// Synchronous only on the worker. Cancellation closes the active request, including during prefill.
+// Synchronous WinHTTP handles stay on their owner thread. Cancellation is\n// checked between reads; stop/exit terminates the local job to unblock its socket.
 void Http(const std::string& url, const std::string& body, const std::wstring& extra,
           const std::function<void(DWORD, HINTERNET)>& headers,
           const std::function<void(const char*, size_t)>& chunk) {
@@ -282,19 +289,39 @@ void Http(const std::string& url, const std::string& body, const std::wstring& e
     WinHttpSetTimeouts(session.handle, 10000, 10000, 30000, secure ? 30000 : 300000);
     Internet connection(WinHttpConnect(session.handle, host.c_str(), parts.nPort, 0));
     if (!connection.handle) throw std::runtime_error("Could not connect. Check your internet connection.");
-    ActiveRequest request(WinHttpOpenRequest(connection.handle, body.empty() ? L"GET" : L"POST", path.c_str(),
+    Internet request(WinHttpOpenRequest(connection.handle, body.empty() ? L"GET" : L"POST", path.c_str(),
         nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, secure ? WINHTTP_FLAG_SECURE : 0));
     if (!request.handle) throw std::runtime_error("Could not create the network request.");
     DWORD policy = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
     WinHttpSetOption(request.handle, WINHTTP_OPTION_REDIRECT_POLICY, &policy, sizeof(policy));
-    std::wstring all = L"Accept: */*\r\nContent-Type: application/json\r\n" + extra;
-    if (!secure) all += L"Authorization: Bearer " + Widen(g_key) + L"\r\nConnection: close\r\n";
-    CheckCancel();
-    if (!WinHttpSendRequest(request.handle, all.c_str(), DWORD(-1), body.empty() ? nullptr : const_cast<char*>(body.data()),
-                            DWORD(body.size()), DWORD(body.size()), 0) || !WinHttpReceiveResponse(request.handle, nullptr)) {
-        CheckCancel();
-        throw std::runtime_error("Connection interrupted. Check your connection and retry; the model download can resume.");
+    if (!secure) {
+        // A streamed completion owns its connection. Do not put it back into
+        // WinHTTP's global pool for the next template or tokenization request.
+        DWORD disabled = WINHTTP_DISABLE_KEEP_ALIVE | WINHTTP_DISABLE_REDIRECTS;
+        if (!WinHttpSetOption(request.handle, WINHTTP_OPTION_DISABLE_FEATURE, &disabled, sizeof(disabled)))
+            throw std::runtime_error("Could not configure the local model connection.");
     }
+    std::wstring all = L"Accept: */*\r\nContent-Type: application/json\r\n" + extra;
+    if (!secure) all += L"Authorization: Bearer " + Widen(g_key) + L"\r\n";
+    CheckCancel();
+    const auto connectionError = [&](const char* operation) {
+        const auto error = GetLastError();
+        CheckCancel();
+        if (secure) throw std::runtime_error("Download connection interrupted. Retry to resume.");
+        throw std::runtime_error(std::string(operation) + " failed for the local engine (Windows error " +
+                                 std::to_string(error) + ").");
+    };
+    if (!WinHttpSendRequest(request.handle, all.c_str(), DWORD(-1), nullptr, 0, DWORD(body.size()), 0))
+        connectionError("Sending the request");
+    for (size_t offset = 0; offset < body.size();) {
+        CheckCancel();
+        const auto length = DWORD((std::min)(size_t(16384), body.size() - offset));
+        DWORD written = 0;
+        if (!WinHttpWriteData(request.handle, body.data() + offset, length, &written) || !written)
+            connectionError("Sending the prompt");
+        offset += written;
+    }
+    if (!WinHttpReceiveResponse(request.handle, nullptr)) connectionError("Reading the response");
     DWORD code = 0, bytes = sizeof(code);
     if (!WinHttpQueryHeaders(request.handle, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                             WINHTTP_HEADER_NAME_BY_INDEX, &code, &bytes, WINHTTP_NO_HEADER_INDEX))
@@ -303,8 +330,16 @@ void Http(const std::string& url, const std::string& body, const std::wstring& e
     char buffer[65536];
     for (;;) {
         CheckCancel();
+        // Stream the bytes that are ready. Asking for the whole 64 KB
+        // synchronously can hold short SSE chunks until the reply finishes.
+        DWORD available = sizeof(buffer);
+        if (!secure && !WinHttpQueryDataAvailable(request.handle, &available)) {
+            CheckCancel();
+            throw std::runtime_error("The local engine disconnected.");
+        }
+        if (!available) break;
         DWORD count = 0;
-        if (!WinHttpReadData(request.handle, buffer, sizeof(buffer), &count)) {
+        if (!WinHttpReadData(request.handle, buffer, (std::min)(available, DWORD(sizeof(buffer))), &count)) {
             CheckCancel();
             throw std::runtime_error("The connection ended unexpectedly. Retry to continue.");
         }
@@ -426,7 +461,12 @@ void Download() {
         g_state.speed = 0;
     }
 }
+void InterruptServer() {
+    std::lock_guard<std::mutex> lock(g_processMutex);
+    if (g_job) TerminateJobObject(g_job, 0);
+}
 void StopServer() {
+    std::lock_guard<std::mutex> processLock(g_processMutex);
     if (g_job) { CloseHandle(g_job); g_job = nullptr; }
     if (g_process) {
         if (WaitForSingleObject(g_process, 5000) == WAIT_TIMEOUT) TerminateProcess(g_process, 0);
@@ -461,6 +501,30 @@ int FreePort() {
     return port;
 }
 bool Alive() { return g_process && WaitForSingleObject(g_process, 0) == WAIT_TIMEOUT; }
+std::wstring EngineLog() { return Directory() + L"\\engine.log"; }
+
+std::string EngineFailure() {
+    DWORD code = 0;
+    GetExitCodeProcess(g_process, &code);
+    char exitCode[16]{};
+    std::snprintf(exitCode, sizeof(exitCode), "0x%08lX", static_cast<unsigned long>(code));
+    std::string reason = std::string("Engine exited (") + exitCode + ").";
+    if (code == 0xC0000135u) reason = "A required engine library is missing. Reinstall Cronq.";
+    if (code == 0xC000001Du) reason = "The engine encountered a CPU instruction this PC does not support.";
+    const auto log = ReadSmall(EngineLog());
+    size_t end = log.size();
+    while (end) {
+        const size_t start = log.rfind('\n', end - 1);
+        const size_t begin = start == std::string::npos ? 0 : start + 1;
+        const auto line = Trim(log.substr(begin, end - begin));
+        if (line.find("error") != std::string::npos || line.find("failed") != std::string::npos) {
+            reason += " " + line.substr(0, 240);
+            break;
+        }
+        end = start == std::string::npos ? 0 : start;
+    }
+    return reason + " Details: " + Narrow(EngineLog());
+}
 void StartServer(int context) {
     if (Alive() && g_loadedContext == context && g_loadedModel==SelectedModel()) return;
     StopServer();
@@ -477,35 +541,56 @@ void StartServer(int context) {
     g_port = FreePort();
     std::wstring command = L"\"" + runtime + L"\" -m \"" + SelectedModel() + L"\" --host 127.0.0.1 --port " + std::to_wstring(g_port) +
         L" -c " + std::to_wstring(context) + L" -np 1 -ngl 0 --fit off --no-webui --no-context-shift --api-key " + Widen(g_key);
-    g_job = CreateJobObjectW(nullptr, nullptr);
+    File job(CreateJobObjectW(nullptr, nullptr));
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    if (!g_job || !SetInformationJobObject(g_job, JobObjectExtendedLimitInformation, &limits, sizeof(limits))) {
+    if (!job.handle || !SetInformationJobObject(job.handle, JobObjectExtendedLimitInformation, &limits, sizeof(limits))) {
         StopServer(); throw std::runtime_error("Could not manage the local model process.");
     }
-    STARTUPINFOW startup{}; startup.cb = sizeof(startup);
+    SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};
+    File log(CreateFileW(EngineLog().c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                         &inherit, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
+    File input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                           &inherit, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+    if (log.handle == INVALID_HANDLE_VALUE || input.handle == INVALID_HANDLE_VALUE) {
+        StopServer();
+        throw std::runtime_error("Could not open the local engine log.");
+    }
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdInput = input.handle;
+    startup.hStdOutput = startup.hStdError = log.handle;
     PROCESS_INFORMATION process{};
     const auto working = runtime.substr(0, runtime.find_last_of(L"\\"));
-    if (!CreateProcessW(runtime.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | CREATE_SUSPENDED,
+    if (!CreateProcessW(runtime.c_str(), command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED,
                         nullptr, working.c_str(), &startup, &process)) {
-        StopServer(); throw std::runtime_error("Could not start the CPU engine. Check the bundled engine files.");
+        const auto error = GetLastError();
+        StopServer();
+        throw std::runtime_error("Windows could not launch the engine (error " + std::to_string(error) + ").");
     }
     g_process = process.hProcess;
-    if (!AssignProcessToJobObject(g_job, g_process)) {
+    if (!AssignProcessToJobObject(job.handle, g_process)) {
         TerminateProcess(g_process, 0); CloseHandle(process.hThread); StopServer();
         throw std::runtime_error("Could not manage the local model process.");
     }
-    ResumeThread(process.hThread); CloseHandle(process.hThread);
+    {
+        std::lock_guard<std::mutex> lock(g_processMutex);
+        g_job = job.handle;
+        job.handle = nullptr;
+        ResumeThread(process.hThread);
+    }
+    CloseHandle(process.hThread);
     try {
         const uint64_t deadline = GetTickCount64() + 180000;
         bool ready = false;
         while (GetTickCount64() < deadline) {
             CheckCancel();
-            if (!Alive()) throw std::runtime_error("The model engine exited. Free some RAM and try a smaller context length.");
+            if (!Alive()) throw std::runtime_error(EngineFailure());
             try { Local("/health"); ready = true; break; } catch (const std::exception&) { CheckCancel(); }
             Sleep(200);
         }
-        if (!ready) throw std::runtime_error("Model startup took too long. Free some RAM and retry.");
+        if (!ready) throw std::runtime_error("The model did not become ready in time. Details: " + Narrow(EngineLog()));
         g_loadedContext = context;
         g_loadedModel = SelectedModel();
         std::lock_guard<std::mutex> lock(g_mutex);
@@ -558,7 +643,7 @@ void Chat(const std::string& history, int id, int context) {
         " tokens. Your context is " + std::to_string(context) + ", with " + std::to_string(reserve) +
         " reserved for the reply. Increase context, shorten the text, or start a new chat. Nothing was truncated.");
     std::string pending, output;
-    bool stopped = false, limited = false;
+    bool stopped = false, limited = false, generating = false;
     uint64_t last = GetTickCount64();
     const auto flush = [&] {
         if (!output.empty()) {
@@ -578,13 +663,17 @@ void Chat(const std::string& history, int id, int context) {
                 while ((end = pending.find('\n')) != std::string::npos) {
                     const auto line = pending.substr(0, end); pending.erase(0, end + 1);
                     if (line.rfind("data: ", 0) != 0) continue;
-                    if (line.substr(6) == "[DONE]") { stopped = true; continue; }
+                    if (Trim(line.substr(6)) == "[DONE]") { stopped = true; continue; }
                     std::map<std::string, std::string> event;
                     if (!json::ParseObject(line.substr(6), &event)) throw std::runtime_error("Invalid response from the local engine.");
                     if (event.count("error")) throw std::runtime_error("Generation failed. Try a smaller context or restart the model.");
                     output += event["content"];
+                    if (!generating && !output.empty()) {
+                        generating = true;
+                        Phase("generating", "Writing a reply…");
+                    }
                     if (event["stop"] == "true") { stopped = true; limited = event["stop_type"] == "limit"; }
-                    if (GetTickCount64() - last >= 40 || output.size() > 4096) { Phase("generating", "Writing a reply…"); flush(); }
+                    if (GetTickCount64() - last >= 40 || output.size() > 4096) flush();
                 }
             });
         if (!stopped) throw std::runtime_error("The reply was interrupted. You can retry your message.");
@@ -598,12 +687,14 @@ void Initialize() {
     g_window = overlay::Hwnd();
     const auto settings = Directory() + L"\\settings.ini";
     int context = int(GetPrivateProfileIntW(L"LM", L"Context", 2048, settings.c_str()));
-    if (context < 1024 || context > 32768 || context % 256) context = 2048;
+    if (context < 512 || context > 32768) context = 2048;
+    const auto selected = SavedModel();
+    if (!selected.empty() && IsGguf(selected)) g_selected = selected;
     std::lock_guard<std::mutex> lock(g_mutex);
     g_state.context = context;
-    g_state.model = FileSize(Model()) == kModelBytes;
+    g_state.model = IsGguf(SelectedModel());
     g_state.phase = g_state.model ? "downloaded" : "missing";
-    g_state.downloaded = g_state.model ? kModelBytes : (std::min)(FileSize(Model() + L".part"), kModelBytes);
+    g_state.downloaded = FileSize(Model()) == kModelBytes ? kModelBytes : (std::min)(FileSize(Model() + L".part"), kModelBytes);
 }
 } // namespace
 
@@ -632,14 +723,14 @@ void OnMessage(const std::map<std::string, std::string>& m) {
         if(g_busy || g_scanned)return;
         type="lm-scan";
     }
-    if (type == "lm-cancel") { g_cancel = true; CloseRequest(); return; }
-    if (type == "lm-unload" && g_busy) { g_stopRequested=true;g_cancel=true;CloseRequest();return; }
+    if (type == "lm-cancel") { g_cancel = true; return; }
+    if (type == "lm-unload" && g_busy) { g_stopRequested=true;g_cancel=true;InterruptServer();return; }
     if (g_busy) { Publish(); return; }
     if (g_worker.joinable()) g_worker.join();
     int context;
     { std::lock_guard<std::mutex> lock(g_mutex); context = g_state.context; }
     if (type == "lm-context") {
-        if (!json::ParseInt(get("context"), 1024, 32768, &context) || context % 256) return;
+        if (!json::ParseInt(get("context"), 512, 32768, &context)) return;
         if (!WritePrivateProfileStringW(L"LM", L"Context", std::to_wstring(context).c_str(), (Directory() + L"\\settings.ini").c_str())) {
             { std::lock_guard<std::mutex> lock(g_mutex); g_state.error = "Could not save context settings."; }
             Publish(); return;
@@ -669,7 +760,7 @@ void OnMessage(const std::map<std::string, std::string>& m) {
                         if(!known)throw std::runtime_error("That model is no longer in the detected list. Scan again or add its path.");
                     }
                     StopServer();
-                    if(!WritePrivateProfileStringW(L"LM",L"Selected",selected.c_str(),(Directory()+L"\\settings.ini").c_str()))
+                    if(!SaveModel(selected))
                         throw std::runtime_error("Could not save your model selection.");
                     {std::lock_guard<std::mutex> lock(g_mutex);g_selected=selected;g_state.model=true;}
                     ScanModels();
@@ -683,12 +774,14 @@ void OnMessage(const std::map<std::string, std::string>& m) {
                 } else if (type == "lm-download") {
                     StopServer();Download();
                     {std::lock_guard<std::mutex> lock(g_mutex);g_selected.clear();}
-                    WritePrivateProfileStringW(L"LM",L"Selected",Model().c_str(),(Directory()+L"\\settings.ini").c_str());
+                    SaveModel(Model());
                     ScanModels();StartServer(context);Test();
                 }
                 else if (type == "lm-start") {
+                    if (!IsGguf(SelectedModel())) throw std::runtime_error("Select an existing GGUF file or download Qwen.");
                     if(SelectedModel()==Model())Verify(Model());
                     StartServer(context);Test();
+                    SaveModel(SelectedModel());
                 }
                 else Chat(history, id, context);
                 ok = true;
@@ -720,7 +813,8 @@ void OnMessage(const std::map<std::string, std::string>& m) {
     }
 }
 void Cleanup() {
-    g_cancel = true; CloseRequest();
+    g_cancel = true;
+    InterruptServer();
     if (g_worker.joinable()) g_worker.join();
     StopServer();
     std::lock_guard<std::mutex> lock(g_mutex);

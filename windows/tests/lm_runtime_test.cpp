@@ -1,6 +1,7 @@
 // Opt-in integration fixture: real WinHTTP resume/hash, CPU process, template,
 // token counting, streaming, context rejection, and lifecycle. No user profile touched.
-// Run lm_runtime_test --download to exercise the pinned 986 MB model.
+// Run lm_runtime_test --copied <path> to exercise an existing model offline.
+// Run lm_runtime_test --download to exercise the pinned 986 MB download.
 #include "common.h"
 #include "lm.h"
 #include "jsonlite.h"
@@ -101,8 +102,31 @@ int main(int argc,char** argv) {
         Check(state["context"]=="4096","Context was not saved");
         Check(state["running"]=="false","Changing unloaded context unexpectedly started a model");
         std::puts("PASS: model discovery and unloaded context settings");
-        if(argc>1 && std::string(argv[1])=="--download") {
-            cronq::lm::OnMessage({{"type","lm-context"},{"context","2048"}});Idle();
+        const bool copied = argc > 2 && std::string(argv[1]) == "--copied";
+        const bool download = argc > 1 && std::string(argv[1]) == "--download";
+        if (copied || download) {
+            cronq::lm::OnMessage({{"type","lm-context"},{"context","1000"}});Idle();
+            Check(state["context"] == "1000", "Exact context length was not saved");
+            if (copied) {
+                const auto downloads = std::filesystem::path(directory) / L"Downloads";
+                std::filesystem::create_directories(downloads);
+                const auto model = downloads / L"Copied Qwen \u6a21\u578b.gguf";
+                std::filesystem::copy_file(std::filesystem::path(cronq::Widen(argv[2])), model);
+                Send("lm-scan"); Idle();
+                auto found = std::find_if(models.begin(), models.end(), [](const auto& entry) {
+                    std::map<std::string,std::string> value;
+                    return cronq::json::ParseObject(entry, &value) && value["source"] == "Downloads";
+                });
+                Check(found != models.end(), "Copied model was not found in Downloads");
+                std::map<std::string,std::string> value;
+                cronq::json::ParseObject(*found, &value);
+                cronq::lm::OnMessage({{"type","lm-select"},{"path",value["path"]}});Idle();
+                cronq::lm::Cleanup();
+                cronq::lm::StartSelected();Idle(180000);
+                if (!state["error"].empty()) throw std::runtime_error(state["error"]);
+                Check(state["running"] == "true", "Copied model did not pass the startup test");
+                std::puts("PASS: discover, select and start the copied model offline after restart");
+            } else {
             const auto installed=std::filesystem::path(directory)/L"lm"/L"qwen2.5-coder-1.5b-q4_k_m.gguf";
             const auto cache=argc>2?std::filesystem::path(cronq::Widen(argv[2])):std::filesystem::path();
             if(!cache.empty() && std::filesystem::exists(cache)) {
@@ -121,6 +145,7 @@ int main(int argc,char** argv) {
             Check(state["running"]=="true" && state["phase"]=="ready","Downloaded model did not pass its startup test");
             if(!cache.empty() && !std::filesystem::exists(cache))std::filesystem::copy_file(installed,cache);
             std::puts("PASS: interrupted download resumed, verified and tested");
+            }
             Chat("Say hello in one short sentence.",1);Idle(180000);
             Check(Done(1)["ok"]=="true","Streaming chat failed");
             bool delta=false;for(const auto& event:events)if(event.at("type")=="lm-delta" && !event.at("text").empty())delta=true;

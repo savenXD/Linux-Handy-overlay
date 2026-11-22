@@ -37,7 +37,13 @@ foreach ($name in @('cronq.exe', 'cronqw.exe', 'WebView2Loader.dll')) {
     Copy-Item (Join-Path $ReleaseBin $name) -Destination $StagingDir -Force
 }
 Copy-Item -Path $UiSrc -Destination (Join-Path $StagingDir 'ui') -Recurse -Force
-Copy-Item -Path (Join-Path $ReleaseBin 'lm-runtime') -Destination (Join-Path $StagingDir 'lm-runtime') -Recurse -Force
+$LmStage = Join-Path $StagingDir 'lm-runtime'
+New-Item -ItemType Directory -Path $LmStage | Out-Null
+foreach ($name in @('llama-server.exe', 'LICENSE-llama.cpp')) {
+    Copy-Item (Join-Path $ReleaseBin "lm-runtime\$name") -Destination $LmStage
+}
+& (Join-Path $LmStage 'llama-server.exe') --version
+if ($LASTEXITCODE -ne 0) { throw "Staged local engine failed to start ($LASTEXITCODE)" }
 if (Test-Path $DistDir) { Remove-Item -Recurse -Force $DistDir }
 Move-Item -Path $StagingDir -Destination $DistDir
 Write-Host "Distribution staged successfully at: $DistDir"

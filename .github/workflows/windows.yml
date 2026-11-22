@@ -50,6 +50,25 @@ jobs:
         run: pwsh -NoProfile -File windows/tests/purge_test.ps1 -BinDir windows/build/Release
       - name: Stage distribution
         run: pwsh windows/installer/make-dist.ps1
+      - name: Test copied GGUF with staged engine
+        if: startsWith(github.ref, 'refs/tags/v')
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $model = Join-Path $env:RUNNER_TEMP 'qwen-test.gguf'
+          $url = 'https://huggingface.co/bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/1af47f78b1f9b0c242fabe43f7a365d5a67f3207/Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf'
+          curl.exe --fail --location --retry 2 --output $model $url
+          if ($LASTEXITCODE -ne 0) { throw 'Test model download failed' }
+          if ((Get-FileHash $model -Algorithm SHA256).Hash -ne 'f530705d447660a4336c329981af164b471b60b974b1d808d57e8ec9fe23b239') {
+            throw 'Test model checksum mismatch'
+          }
+          Copy-Item windows/build/Release/lm_runtime_test.exe windows/dist
+          try {
+            & windows/dist/lm_runtime_test.exe --copied $model
+            if ($LASTEXITCODE -ne 0) { throw 'Copied model did not pass the staged-engine test' }
+          } finally {
+            Remove-Item windows/dist/lm_runtime_test.exe
+          }
       - name: Install Inno Setup
         run: choco install innosetup -y
       - name: Build Installer

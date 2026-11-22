@@ -8,8 +8,10 @@
   const MAX_TEXT = 1048576, MAX_HISTORY = 4 * 1048576;
   const STORAGE = 'cronq-lm-chat-v1', DRAFT = 'cronq-lm-draft-v1';
   let state = {phase:'missing', model:false, running:false, busy:false, context:2048, downloaded:0, total:986048800, speed:0};
+  let shownError;
   let messages = [], active = null, nextRequest = 0, clipboardId = 0;
   let visible = false, stick = true, paintFrame = 0, draftTimer = 0;
+  let measuredDraft, measuredWidth, measuredHeight, hasDraft = false;
   const clipboardRequests = new Map();
   const bytes = text => encoder.encode(text).length;
   const mb = count => (count / 1000000).toFixed(1) + ' MB';
@@ -132,7 +134,7 @@
   function addMessage(message) {
     const article = document.createElement('article'); article.className = 'lm-message'; article.dataset.role = message.role;
     const label = document.createElement('div'); label.className = 'lm-message-label';
-    const name = document.createElement('span'); name.textContent = message.role === 'user' ? 'YOU' : '✳ QWEN';
+    const name = document.createElement('span'); name.textContent = message.role === 'user' ? 'You' : 'Assistant';
     const button = copyButton(() => message.content); button.classList.add('lm-message-copy');
     label.append(name,button);
     const body = document.createElement('div'); body.className = 'lm-message-body';
@@ -164,14 +166,22 @@
     });
   }
   function composer() {
-    editor.style.height = 'auto';
-    editor.style.height = Math.min(editor.scrollHeight, innerHeight <= 240 ? 26 : Math.min(160,innerHeight * .28)) + 'px';
-    const lines = editor.value ? editor.value.split('\n').length : 0;
-    const chars = editor.value.length;
-    $('lm-count').textContent = chars === 0 ? '0 characters' : `${lines} line${lines === 1 ? '' : 's'} · ${chars.toLocaleString()} char${chars === 1 ? '' : 's'}`;
+    const draft = editor.value;
+    if (editor.clientWidth && (draft !== measuredDraft || editor.clientWidth !== measuredWidth || innerHeight !== measuredHeight)) {
+      const scroll = editor.scrollTop;
+      measuredDraft = draft;
+      measuredWidth = editor.clientWidth;
+      measuredHeight = innerHeight;
+      editor.style.height = 'auto';
+      editor.style.height = Math.min(editor.scrollHeight, innerHeight <= 240 ? 26 : Math.min(160, innerHeight * .28)) + 'px';
+      editor.scrollTop = scroll;
+    }
+    const chars = draft.length;
+    hasDraft = !!draft.trim();
+    $('lm-count').textContent = chars ? `${chars.toLocaleString()} characters` : '';
     const clearBtn = $('lm-clear');
     if (clearBtn) clearBtn.hidden = !chars;
-    $('lm-send').disabled = !state.running || state.busy || !!active || !editor.value.trim();
+    $('lm-send').disabled = !state.running || state.busy || !!active || !hasDraft;
   }
   function focusEditor() { editor.focus({preventScroll:true}); composer(); }
   function insertText(text, target = editor, start = target.selectionStart, end = target.selectionEnd) {
@@ -180,7 +190,6 @@
       if (bytes(value) > MAX_TEXT) { feedback('That paste exceeds the 1 MB input limit. Split it into smaller messages; your current text has been kept.'); return; }
       editor.setRangeText(text,start,end,'end'); composer(); saveDraft(); focusEditor();
     } else if (target === $('lm-context') && /^\d+$/.test(text.trim())) target.value = text.trim();
-    else if (target === $('lm-model-path')) target.setRangeText(text,start,end,'end');
   }
   function paste() {
     const target = document.activeElement?.matches('#lm input') ? document.activeElement : editor;
@@ -208,39 +217,26 @@
       }
     }
   }
-  function updateRamEstimate(tokens) {
-    const memMb = Math.round(1100 + (tokens * 0.1));
-    const gb = (memMb / 1024).toFixed(1);
-    const label = $('lm-ram-estimate');
-    if (label) label.textContent = `~${gb} GB RAM`;
-    document.querySelectorAll('.lm-preset-btn').forEach(btn => {
-      btn.classList.toggle('active', Number(btn.dataset.context) === Number(tokens));
-    });
-  }
   function apply() {
     const {phase,busy,running,model} = state;
-    const loading = ['starting','testing','verifying','downloading','scanning'].includes(phase);
-    $('lm-model-label').textContent = state.name || 'Qwen 2.5 Coder · 1.5B';
-    $('lm-card-name').textContent = state.name || 'Qwen 2.5 Coder';
-    $('lm-qwen-tags').hidden = state.defaultModel === false;
-    $('lm-run').disabled = !model || running || busy;
-    $('lm-kill').disabled = !running && (!busy || ['downloading','scanning'].includes(phase));
-    $('lm-model-select').disabled = busy;
-    if ([...$('lm-model-select').options].some(option=>option.value===state.selected)) $('lm-model-select').value=state.selected;
-    const dot = $('lm-model-dot');
-    if (dot) dot.className = 'lm-status-dot ' + (running && !busy ? 'ready' : busy ? 'busy' : 'stopped');
-    const rescan = $('lm-rescan'); if (rescan) rescan.disabled = busy;
-    const browse = $('lm-browse'); if (browse) browse.disabled = busy;
-    $('lm-scan').disabled = busy;
-    $('lm-add').disabled = busy;
-    $('lm-download-qwen').disabled = busy;
+    const loading = busy && ['starting','testing','verifying','downloading','scanning'].includes(phase);
+    const select = $('lm-model-select');
+    if ([...select.options].some(option => option.value === state.selected)) select.value = state.selected;
+    select.disabled = busy || !select.value;
+    select.title = state.selected || '';
+    root.dataset.model = String(model);
+    $('lm-run').hidden = !model || running || loading;
+    $('lm-run').disabled = !model || busy;
+    $('lm-kill').hidden = !running;
+    for (const id of ['lm-browse','lm-settings-browse','lm-scan','lm-rescan','lm-download-qwen']) $(id).disabled = busy;
     $('lm-download-qwen').hidden = !!state.qwenDownloaded;
     $('lm-setup').hidden = running && !loading;
     $('lm-empty').hidden = !running || loading || messages.length > 0;
     $('lm-messages').hidden = messages.length === 0;
+    $('lm-setup-title').textContent = loading ? ({downloading:'Downloading Qwen', scanning:'Finding models'}[phase] || 'Preparing model') : model ? 'Start your model' : 'Open a local model';
+    $('lm-setup-actions').hidden = loading || model;
     $('lm-download').hidden = model || busy;
-    $('lm-download').textContent = state.downloaded > 0 ? 'Resume download' : 'Download model';
-    $('lm-start').hidden = !model || busy || running;
+    $('lm-download').textContent = state.downloaded > 0 ? 'Resume Qwen download' : 'Download Qwen · 986 MB';
     $('lm-progress-area').hidden = phase !== 'downloading';
     $('lm-progress').value = state.downloaded || 0;
     $('lm-progress-size').textContent = `${mb(state.downloaded || 0)} / ${mb(state.total)}`;
@@ -250,20 +246,22 @@
     $('lm-progress-time').textContent = state.speed > 0 ? `${mb(state.speed)}/s · ${eta}` : eta;
     $('lm-cancel-setup').hidden = !busy || !loading;
     $('lm-cancel-setup').textContent = phase === 'downloading' ? 'Pause download' : 'Cancel';
-    $('lm-setup-status').textContent = state.detail || (model ? 'Downloaded and stored on this PC. Start the model when you’re ready.' : 'The CPU engine is included. Only the model is downloaded.');
+    $('lm-setup-status').textContent = (loading ? state.detail : '') ||
+      (model ? 'Press Start to load the selected model.' : 'Choose a GGUF file from this PC or a USB drive.');
     $('lm-context-apply').disabled = busy;
     $('lm-context').disabled = busy;
-    if (document.activeElement !== $('lm-context')) $('lm-context').value = state.context;
-    updateRamEstimate(state.context || 2048);
-    $('lm-unload').disabled = !running || busy;
+    if ($('lm-settings').hidden || busy) $('lm-context').value = state.context;
+    $('lm-new').hidden = !running && !messages.length;
     $('lm-new').disabled = !!active || busy;
     $('lm-send').hidden = !!active || (busy && !loading);
     $('lm-stop').hidden = !active && (!busy || loading);
-    $('lm-chat-form').hidden = !model && !messages.length;
-    const status = $('lm-status'); status.dataset.ready = String(running);
-    const statusText = busy ? ({prefill:'Reading your message…',generating:'Writing…',testing:'Testing…',starting:'Loading…',verifying:'Verifying…',downloading:'Downloading…',scanning:'Finding models…'}[phase] || 'Working…') : running ? `Local · CPU · ${state.context.toLocaleString()} context` : 'Model not loaded';
-    status.replaceChildren(document.createElement('i'),document.createTextNode(statusText));
-    if (state.error) feedback(state.error);
+    $('lm-chat-form').hidden = !running && !messages.length;
+    const status = $('lm-status');
+    status.dataset.state = busy ? 'busy' : running ? 'ready' : 'idle';
+    const statusText = busy ? ({prefill:'Reading',generating:'Writing',testing:'Testing',starting:'Loading',verifying:'Verifying',downloading:'Downloading',scanning:'Scanning'}[phase] || 'Working') : running ? 'Offline' : model ? 'Stopped' : 'Setup';
+    if (status.lastElementChild.textContent !== statusText) status.lastElementChild.textContent = statusText;
+    if (state.error && state.error !== shownError) feedback(state.error);
+    shownError = state.error;
     composer();
   }
   function finish(message) {
@@ -305,7 +303,7 @@
       if (m.ok && typeof m.text === 'string') insertText(m.text,pending.target,pending.start,pending.end);
       else feedback('Could not paste text. Copy plain text or code and try again (up to 1 MB).');
     } else if (m.type === 'lm-browse-result') {
-      if (m.path) { $('lm-model-path').value = m.path; feedback(''); post('lm-add', {path: m.path}); }
+      if (m.path && visible) { feedback(''); post('lm-add', {path: m.path}); }
     } else if (m.type === 'lm-copy-result') {
       const pending = clipboardRequests.get(m.requestId); clipboardRequests.delete(m.requestId);
       if (!pending) return;
@@ -325,35 +323,22 @@
     visible = entered;
   });
   $('lm-download').addEventListener('click', () => { feedback(''); post('lm-download'); });
-  $('lm-start').addEventListener('click', () => { feedback(''); post('lm-start'); });
   $('lm-run').addEventListener('click', () => { feedback(''); post('lm-start'); });
   $('lm-kill').addEventListener('click', () => post('lm-unload'));
   $('lm-model-select').addEventListener('change', () => { feedback(''); post('lm-select',{path:$('lm-model-select').value}); });
   $('lm-rescan')?.addEventListener('click', () => { feedback(''); post('lm-scan'); });
   $('lm-scan').addEventListener('click', () => { feedback(''); post('lm-scan'); });
   $('lm-download-qwen').addEventListener('click', () => { feedback(''); post('lm-download'); });
-  $('lm-browse')?.addEventListener('click', () => { feedback(''); post('lm-browse'); });
-  $('lm-add-form').addEventListener('submit', event => {
-    event.preventDefault();const path=$('lm-model-path').value.trim().replace(/^"(.*)"$/,'$1');
-    if(path){feedback('');post('lm-add',{path});}
-  });
+  for (const id of ['lm-browse','lm-settings-browse']) $(id).addEventListener('click', () => post('lm-browse'));
   for (const id of ['lm-stop','lm-cancel-setup']) $(id).addEventListener('click', () => post('lm-cancel'));
-  $('lm-unload').addEventListener('click', () => { feedback(''); post('lm-unload'); });
-  $('lm-settings-toggle').addEventListener('click', () => {
-    $('lm-settings').hidden = !$('lm-settings').hidden;
-    $('lm-settings-toggle').setAttribute('aria-expanded',String(!$('lm-settings').hidden));
-  });
-  document.querySelectorAll('.lm-preset-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const val = Number(btn.dataset.context);
-      $('lm-context').value = val;
-      updateRamEstimate(val);
-      feedback('');
-      post('lm-context', {context: val});
-    });
-  });
-  $('lm-context').addEventListener('input', () => {
-    updateRamEstimate(Number($('lm-context').value) || 2048);
+  function showSettings(open) {
+    $('lm-settings').hidden = !open;
+    if (open) $('lm-context').value = state.context;
+    $('lm-settings-toggle').setAttribute('aria-expanded',String(open));
+  }
+  $('lm-settings-toggle').addEventListener('click', () => showSettings($('lm-settings').hidden));
+  root.addEventListener('pointerdown', event => {
+    if (!event.target.closest('#lm-settings, #lm-settings-toggle')) showSettings(false);
   });
   $('lm-context-form').addEventListener('submit', event => {
     event.preventDefault();
@@ -379,10 +364,6 @@
     if (active || state.busy) return;
     messages=[]; $('lm-messages').replaceChildren(); feedback(''); save(); apply(); focusEditor();
   });
-  document.querySelectorAll('[data-lm-prompt]').forEach(button => button.addEventListener('click', () => {
-    if (!editor.value) editor.value=button.dataset.lmPrompt.replaceAll('\\n','\n');
-    saveDraft(); focusEditor();
-  }));
   $('lm-paste').addEventListener('mousedown', event => event.preventDefault());
   $('lm-paste').addEventListener('click', paste);
   $('lm-clear')?.addEventListener('click', () => { editor.value = ''; composer(); saveDraft(); focusEditor(); });

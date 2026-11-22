@@ -141,13 +141,13 @@ void OnMessage(const std::string& text) {
         if(std::string(overlay::CurrentApp())=="lm")input::SetTypingTarget(m["active"]=="true"?input::TypingTarget::Overlay:input::TypingTarget::None);
     } else if (type == "lm-browse") {
         if (std::string(overlay::CurrentApp()) == "lm") {
-            wchar_t fileBuf[MAX_PATH] = {0};
+            wchar_t fileBuf[32768] = {0};
             OPENFILENAMEW ofn{};
             ofn.lStructSize = sizeof(ofn);
             ofn.hwndOwner = overlay::Hwnd();
             ofn.lpstrFilter = L"GGUF Models (*.gguf)\0*.gguf\0All Files (*.*)\0*.*\0";
             ofn.lpstrFile = fileBuf;
-            ofn.nMaxFile = MAX_PATH;
+            ofn.nMaxFile = ARRAYSIZE(fileBuf);
             ofn.lpstrTitle = L"Select GGUF Model";
             ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER;
             if (GetOpenFileNameW(&ofn)) {
