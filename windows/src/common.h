@@ -28,6 +28,7 @@
 
 // Messages posted to the overlay window (all handled on the UI thread).
 #define WM_CRONQ_INPUT_DRAIN (WM_APP + 11) // payload-free wake; UI drains owned queues
+#define WM_CRONQ_LM (WM_APP + 12) // payload-free local model worker wake
 #define WM_CRONQ_IPC (WM_APP + 1)     // wParam = owned request token; never a pointer
 #define WM_CRONQ_HOTKEY (WM_APP + 2)  // wParam = owned action token
 #define WM_CRONQ_QUIT (WM_APP + 3)

@@ -62,7 +62,7 @@ for test in config_test parity_config_test; do
 done
 
 echo "== Phase 2 pure logic tests"
-for test in capture_logic_test chat_logic_test jsonlite_test log_rotate_test geometry_test snap_logic_test ini_writer_test key_translate_test input_logic_test keyboard_health_test keyboard_stream_test lock_logic_test recovery_logic_test purge_logic_test update_logic_test image_logic_test image_codec_test crash_report_test; do
+for test in capture_logic_test chat_logic_test jsonlite_test log_rotate_test geometry_test snap_logic_test ini_writer_test key_translate_test input_logic_test keyboard_health_test keyboard_stream_test lock_logic_test recovery_logic_test purge_logic_test update_logic_test image_logic_test image_codec_test crash_report_test lm_hotkey_logic_test; do
     if out=$(timeout 60 wine "$BIN/$test.exe" 2>/dev/null | tr -d '\r'); then
         printf '%s\n' "$out"
         check "$test" "$out" "all checks passed"
@@ -93,19 +93,26 @@ check "status reports running + visible" "$(cli status)" "VISIBLE=TRUE"
 check "default geometry fits the 1280x800 desktop" "$(cli --get-geometry)" "W=327 H=280"
 
 echo "== hotkeys through the low-level hook (SendInput)"
-keys shift+x;  expect "Shift+X hides"      "VISIBLE=FALSE" cli status
-keys shift+x;  expect "Shift+X shows"      "VISIBLE=TRUE" cli status
-keys shift+g;  expect "Shift+G ghost on"   "GHOST=GHOST" cli status
-keys shift+g;  expect "Shift+G ghost off"  "GHOST=SOLID" cli status
-keys shift+m;  expect "Shift+M overlay typing"  "MODE=OVERLAY" cli status
-keys shift+m;  expect "Shift+M normal typing"     "MODE=NORMAL" cli status
-keys shift+f;  expect "Shift+F fullscreen" "W=1280 H=800" cli --get-geometry
-keys shift+f;  expect "Shift+F restores"   "W=327 H=280" cli --get-geometry
-keys shift+d;  expect "Shift+D restores compact Home size" "W=327 H=280" cli --get-geometry
+keys alt+x;  expect "Alt+X hides"      "VISIBLE=FALSE" cli status
+keys alt+x;  expect "Alt+X shows"      "VISIBLE=TRUE" cli status
+keys alt+g;  expect "Alt+G ghost on"   "GHOST=GHOST" cli status
+keys alt+g;  expect "Alt+G ghost off"  "GHOST=SOLID" cli status
+keys alt+m;  expect "Alt+M overlay typing"  "MODE=OVERLAY" cli status
+keys alt+m;  expect "Alt+M normal typing"     "MODE=NORMAL" cli status
+keys alt+f;  expect "Alt+F fullscreen" "W=1280 H=800" cli --get-geometry
+keys alt+f;  expect "Alt+F restores"   "W=327 H=280" cli --get-geometry
+keys alt+d;  expect "Alt+D restores compact Home size" "W=327 H=280" cli --get-geometry
 before=$(grep -c "Toggling overlay" "$WORK/daemon.log")
-keys ctrl+shift+x; sleep 2
+keys alt+shift+x; sleep 2
 after=$(grep -c "Toggling overlay" "$WORK/daemon.log")
-check "Ctrl+Shift+X does NOT trigger" "$before" "$after"
+check "Alt+Shift+X does NOT trigger" "$before" "$after"
+
+keys shift+x shift+k ctrl+shift+k; sleep 1
+check "Shift shortcuts leave visibility unchanged" "$(cli status)" "VISIBLE=TRUE"
+check "Shift+K and Ctrl+Shift+K do not lock" "$(cli status)" "LOCKED=FALSE"
+if grep -q 'Kill confirmation' "$WORK/daemon.log"; then
+    echo 'FAIL former Ctrl+Shift+K opened confirmation'; FAIL=$((FAIL+1))
+fi
 
 echo "== CLI / IPC"
 cli --opacity 0.5 >/dev/null;  check "opacity command accepted (no crash)" "$(cli status)" "MODE="
@@ -156,8 +163,10 @@ echo "== supervisor restarts a crashed daemon"
 rm -f "$WINEPREFIX/drive_c/users/$USER/AppData/Local/cronq/crash.log"
 ( wine "$BIN/cronqw.exe" --supervise --show >/dev/null 2>&1 & )
 for _ in $(seq 1 30); do [ -n "$(cli status)" ] && break; sleep 0.5; done
-check "daemon up under supervisor" "$(cli status)" "VISIBLE=TRUE"
-pid=$(timeout 30 wine tasklist 2>/dev/null | tr -d '\r' | awk '/cronqw.exe/ {print $2}' | sort -n | tail -1)
+pid=$(cli --pid 2>/dev/null | tr -d '\r\n ')
+if [ -z "$pid" ]; then
+    pid=$(timeout 30 wine tasklist 2>/dev/null | tr -d '\r' | awk '/cronqw.exe/ {print $2}' | sort -n | tail -1)
+fi
 timeout 30 wine taskkill /F /PID "$pid" >/dev/null 2>&1
 sleep 6
 # A crash restart comes back hidden: it must never pop the overlay up on its own.

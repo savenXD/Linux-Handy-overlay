@@ -4,10 +4,10 @@ Status: experimental implementation, Windows 11 target. Native CodeTantra accept
 
 ## Using it
 
-1. Select text in another application and press **Ctrl+Shift+C**. Release the keys. Alt-modified chords, including AltGr, are excluded.
+1. Select text in another application and press **Ctrl+Left Alt+C**. Release the keys. Shift, Win and AltGr chords are excluded.
 2. A successful read replaces the overlay's memory buffer and attempts to publish `CF_UNICODETEXT` to the Windows clipboard. The toast distinguishes a successful clipboard publication from a busy clipboard.
-3. Focus an editable destination and press **Ctrl+Shift+V**. Release the modifiers within two seconds. This sends the retained text as Unicode keyboard input without reading the clipboard or sending Ctrl+V/WM_PASTE.
-4. Escape cancels an active paste. Changing the foreground window or focused native control also stops it. **Shift+K**, universal reset, and daemon shutdown cancel work and erase the retained text.
+3. Focus an editable destination and press **Ctrl+Left Alt+V**. Release the modifiers within two seconds. This sends the retained text as Unicode keyboard input without reading the clipboard or sending Ctrl+V/WM_PASTE.
+4. Escape cancels an active paste. Changing the foreground window or focused native control also stops it. **Alt+K**, universal reset, and daemon shutdown cancel work and erase the retained text.
 
 Both shortcuts work while the overlay is hidden. They are disabled while locked. A new copy/paste request is rejected while another god-copy operation is active. Failed copies preserve the prior buffer and explicitly report that fact; do not mistake earlier retained text for a newly copied selection. The buffer does not survive process exit, a crash, or a client terminating the overlay. No copied text is intentionally saved to files or logged. Text published to the system clipboard is subject to Windows clipboard history, synchronization, and other applications; clearing the overlay buffer does not erase that history.
 
@@ -50,8 +50,8 @@ On native Windows 11:
 
 1. Build in a separate directory, run CTest, start the new daemon, and run `god_copy_runtime_test.exe`. Do not test against a real document.
 2. Use an ordinary Electron/browser selection to check the UI Automation path. Logs identify the reader and UTF-16 length, without the text. A standard EDIT fixture only proves the native EDIT path.
-3. With the user's authorized practice session, log in manually, select a harmless known phrase in CodeTantra, press Ctrl+Shift+C, and record the exact toast and `GODCOPY` log entries. Do not give credentials to the agent.
-4. Exit the protected session, paste into a disposable editor with Ctrl+Shift+V, and compare exact text. Repeat after deliberately clearing the clipboard. Separately record whether the overlay/helper was terminated.
+3. With the user's authorized practice session, log in manually, select a harmless known phrase in CodeTantra, press Ctrl+Alt+C, and record the exact toast and `GODCOPY` log entries. Do not give credentials to the agent.
+4. Exit the protected session, paste into a disposable editor with Ctrl+Alt+V, and compare exact text. Repeat after deliberately clearing the clipboard. Separately record whether the overlay/helper was terminated.
 5. If accessibility says unsupported, collect evidence of the focused control/provider and stop describing this route as working. Do not silently substitute older retained text or normal clipboard content.
 
 Read [WINDOWS_AGENT_HANDOFF.md](../WINDOWS_AGENT_HANDOFF.md) and the [CodeTantra evidence index](docs/codetantra-sea/README.md) for the prior screenshot investigation and native testing constraints. This addition does not fix the unresolved black screenshot issue. Packaged for v1.4.1; consult the GitHub release and its Actions run for publication/build status. CodeTantra acceptance remains unverified.

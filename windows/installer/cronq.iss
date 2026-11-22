@@ -34,6 +34,7 @@ Source: "..\dist\cronq.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\cronqw.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\WebView2Loader.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\ui\*"; DestDir: "{app}\ui"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\lm-runtime\*"; DestDir: "{app}\lm-runtime"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{userprograms}\Cronq"; Filename: "{app}\cronqw.exe"; Parameters: "--supervise --show"; WorkingDir: "{app}"

@@ -185,7 +185,7 @@ int RunDaemon(bool forceVisible) {
     SetConsoleCtrlHandler(ConsoleCtrlHandler, TRUE);
 
     if (!startVisible) {
-        Log("MAIN", "Cronq started in BACKGROUND mode (hidden). Press Shift+%c to show it, or run: cronq show",
+        Log("MAIN", "Cronq started in BACKGROUND mode (hidden). Press Alt+%c to show it, or run: cronq show",
             (char)toupper(cfg.toggleKey));
     }
 
@@ -297,11 +297,11 @@ int Help(const char* prog) {
     printf("  --kill, kill                  Kill running overlay daemon\n");
     printf("  --status, status              Query running overlay status\n");
     printf("  --snap, snap                  Capture screenshot (excluding overlay) to clipboard & disk\n");
-    printf("  --snap-wgc, snap-wgc          Temporary Windows 11 WGC screenshot test (Shift+O)\n");
-    printf("  --snap-wgc-window             Foreground-window WGC test (Ctrl+Shift+O)\n");
-    printf("  --mode [normal|overlay|shared] Set or toggle typing (Shift+M); shared sends to both apps\n");
+    printf("  --snap-wgc, snap-wgc          Temporary Windows 11 WGC screenshot test (Alt+O)\n");
+    printf("  --snap-wgc-window             Foreground-window WGC test (Alt+Shift+O)\n");
+    printf("  --mode [normal|overlay|shared] Set or toggle typing (Alt+M); shared sends to both apps\n");
     printf("  --ghost [on|off]              Set or toggle GHOST click-through mode\n");
-    printf("  --app <name>                  Switch app view (home, chatgpt)\n");
+    printf("  --app <name>                  Switch app view (home, chatgpt, lab, lm)\n");
     printf("  --back                        Navigate back in current app (or home if at start)\n");
     printf("  --home                        Return to home screen\n");
     printf("  --reload                      Reload active webview\n");
@@ -405,12 +405,12 @@ int RunCli(const std::vector<std::string>& args) {
             return 0;
         } else if (is("--app")) {
             if (i + 1 >= args.size()) {
-                fprintf(stderr, "Error: --app requires an app name (home, chatgpt).\n");
+                fprintf(stderr, "Error: --app requires an app name (home, chatgpt, lab, lm).\n");
                 return 1;
             }
             const std::string& name = args[++i];
-            if (!EqNoCase(name, "home") && !EqNoCase(name, "chatgpt")) {
-                fprintf(stderr, "Error: --app expects home or chatgpt.\n");
+            if (!EqNoCase(name, "home") && !EqNoCase(name, "chatgpt") && !EqNoCase(name, "lab") && !EqNoCase(name, "lm")) {
+                fprintf(stderr, "Error: --app expects home, chatgpt, lab or lm.\n");
                 return 1;
             }
             std::string okMsg = "Cronq: Switched to '" + name + "'.";
@@ -443,6 +443,8 @@ int RunCli(const std::vector<std::string>& args) {
             return Remote("SET_SIZE " + args[i + 1] + " " + args[i + 2], nullptr);
         } else if (is("--get-geometry")) {
             return Remote("GET_GEOMETRY", nullptr, true);
+        } else if (is("--pid") || is("pid")) {
+            return Remote("PID", nullptr, true);
         } else if (is("--status") || is("status")) {
             return Remote("STATUS", nullptr, true);
         } else if (is("--fullscreen")) {

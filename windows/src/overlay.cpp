@@ -4,6 +4,7 @@
 #include "chat_view.h"
 #include "ui_bridge.h"
 #include "jsonlite.h"
+#include "lm.h"
 #include "config.h"
 #include "geometry.h"
 #include "god_copy.h"
@@ -223,7 +224,6 @@ enum Hit {
 constexpr int kEdgeL = 1, kEdgeR = 2, kEdgeT = 4, kEdgeB = 8;
 
 struct Layout {
-    int header;
     RECT pillMode, pillGhost, handleHit, grip, footer[4];
 };
 
@@ -235,12 +235,11 @@ RECT R(int l, int t, int r, int b) {
 RECT g_recoveryHit{};
 Layout MakeLayout(int w, int h) {
     Layout lay{};
-    lay.header = S(36);
-    lay.pillMode = R(S(12), S(4), S(36), S(32));
-    lay.pillGhost = R(S(40), S(4), S(64), S(32));
-    lay.handleHit = R(S(68), S(4), w-S(8), lay.header);
+    lay.pillMode = R(w-S(64), h-S(38), w-S(40), h-S(8));
+    lay.pillGhost = R(w-S(36), h-S(38), w-S(12), h-S(8));
+    lay.handleHit = R(S(12), h-S(46), w-S(76), h-S(34));
     lay.grip = R(w-S(12),h-S(12),w,h);
-    const int col=(w-S(24))/4;
+    const int col=(w-S(92))/4;
     for(int i=0;i<4;++i) lay.footer[i]=R(S(12)+i*col,h-S(39),S(12)+(i+1)*col-S(4),h-S(3));
     return lay;
 }
@@ -253,8 +252,8 @@ int HitTest(int x, int y, int* edgeMask) {
     GetClientRect(g_hwnd, &rc);
     Layout lay = MakeLayout(rc.right, rc.bottom);
     if (theme::IsCamouflage()) {
-        if (In(R(rc.right-S(64), S(4), rc.right-S(40), S(32)),x,y)) return HitPillMode;
-        if (In(R(rc.right-S(36), S(4), rc.right-S(12), S(32)),x,y)) return HitPillGhost;
+        if (In(lay.pillMode,x,y)) return HitPillMode;
+        if (In(lay.pillGhost,x,y)) return HitPillGhost;
     }
 
     if (!theme::IsCamouflage()) {
@@ -289,7 +288,6 @@ int HitTest(int x, int y, int* edgeMask) {
 // ---------------------------------------------------------------- painting
 
 COLORREF kBg = RGB(16, 18, 26);
-COLORREF kHeaderBg = RGB(24, 27, 38);
 COLORREF kText = RGB(232, 234, 242);
 COLORREF kMuted = RGB(140, 146, 165);
 
@@ -334,7 +332,7 @@ void Paint(HDC wndDc) {
         if (!chat_view::IsUiVisible()) {
             const bool typing = input::GetTypingTarget() == input::TypingTarget::Overlay &&
                                 input::GetGrabStatus() != input::GrabStatus::Failed;
-            const int cx = rc.right - S(52), cy = S(18), d = S(7);
+            const int cx = rc.right - S(52), cy = rc.bottom - S(23), d = S(7);
             if (typing) FillRound(wndDc, R(cx-d,cy-d,cx+d,cy+d), d, RGB(20,100,50));
             FillRound(wndDc, R(cx-d/2,cy-d/2,cx+(d+1)/2,cy+(d+1)/2), d/2,
                       typing ? (hotkey::IsSharedTyping() ? RGB(245,158,11) : RGB(34,197,94)) : RGB(115,115,115));
@@ -355,20 +353,15 @@ void Paint(HDC wndDc) {
     HGDIOBJ oldBmp = SelectObject(dc, bmp);
     SetBkMode(dc, TRANSPARENT);
 
-    // Background + header
+    // One continuous card surface; controls share its footer.
     const auto& palette=theme::Get();
     auto color=[](theme_logic::Color c) { return RGB(c.r,c.g,c.b); };
-    kBg=color(palette.background); kHeaderBg=color(palette.background);
+    kBg=color(palette.background);
     kText=color(palette.text); kMuted=color(palette.muted);
     HBRUSH bg = CreateSolidBrush(kBg);
     FillRect(dc, &rc, bg);
     DeleteObject(bg);
     Layout lay = MakeLayout(w, h);
-    RECT headerRect = R(0, 0, w, lay.header);
-    HBRUSH hb = CreateSolidBrush(kHeaderBg);
-    FillRect(dc, &headerRect, hb);
-    DeleteObject(hb);
-
     HFONT fSmall = MakeFont(11, FW_SEMIBOLD);
     HFONT fBody = MakeFont(12, FW_NORMAL);
     HFONT fTitle = MakeFont(w<S(290)?17:20, FW_SEMIBOLD);
@@ -382,11 +375,15 @@ void Paint(HDC wndDc) {
         int cx=(pill.left+pill.right)/2, cy=(pill.top+pill.bottom)/2, d=S(7);
         COLORREF dot=i ? (ghost ? RGB(168,85,247) : RGB(115,115,115))
                        : (typing ? (hotkey::IsSharedTyping() ? RGB(245,158,11) : RGB(34,197,94)) : RGB(115,115,115));
+        if (i ? ghost : typing) {
+            const COLORREF halo = i ? RGB(85,43,125) : (hotkey::IsSharedTyping() ? RGB(125,79,6) : RGB(17,99,47));
+            FillRound(dc,R(cx-d,cy-d,cx+d,cy+d),d,halo);
+        }
         FillRound(dc,R(cx-d/2,cy-d/2,cx+(d+1)/2,cy+(d+1)/2),d/2,dot);
     }
     const int bodyBottom=h-S(46);
     const bool compact=h<=S(240);
-    int y=lay.header+std::max(S(6),(bodyBottom-lay.header-S(compact?85:143))/2);
+    int y=std::max(S(8),(bodyBottom-S(compact?85:143))/2);
     if(!compact) {
         int cx=w/2;
         Line(dc,cx-S(12),y,cx+S(4),y,kMuted,1);
@@ -609,6 +606,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_CRONQ_SNAP_DONE:
             snap::OnEncoded(reinterpret_cast<void*>(lp));
+            return 0;
+        case WM_CRONQ_LM:
+            lm::Drain();
             return 0;
         case WM_CRONQ_WEBVIEW_RECOVER:
             chat_view::Recover(static_cast<unsigned>(wp), static_cast<unsigned>(lp));
@@ -850,6 +850,7 @@ bool Init(bool startVisible) {
 }
 
 void Cleanup() {
+    lm::Cleanup();
     if (g_trayAdded) {
         NOTIFYICONDATAW icon{};
         icon.cbSize = sizeof(icon);
@@ -1093,8 +1094,13 @@ void ShowToast(const std::string& msg) {
 }
 
 void SwitchApp(const std::string& name) {
+    if(g_app=="lab" || g_app=="lm")input::ReleaseGrab();
     if (EqNoCase(name, "chatgpt")) {
         g_app = "chatgpt";
+        SetCompactMode(false);
+    } else if (EqNoCase(name,"lab") || EqNoCase(name,"lm")) {
+        input::ReleaseGrab();
+        g_app=EqNoCase(name,"lm") ? "lm" : "lab";
         SetCompactMode(false);
     } else {
         g_app = "home";
@@ -1123,6 +1129,11 @@ void BeginExternalDrag(bool move, int edges) {
 }
 void ToggleHeight() { ToggleMaximizedHeight(); }
 void Back() {
+    if(g_app=="lab"){
+        if(chat_view::IsUiVisible())ui::PostToUi("{\"type\":\"lab-back\"}");
+        else SwitchApp("home");
+        return;
+    }
     if (g_app == "chatgpt" && chat_view::CanGoBack())
         chat_view::GoBack();
     else

@@ -61,7 +61,7 @@ std::string HandleCommand(const std::string& rawLine) {
         input::ToggleGhostMode();
     } else if (StartsWith(line, "APP ")) {
         const auto name = Trim(line.substr(4));
-        if (EqNoCase(name, "home") || EqNoCase(name, "chatgpt")) overlay::SwitchApp(name);
+        if (EqNoCase(name, "home") || EqNoCase(name, "chatgpt") || EqNoCase(name, "lab") || EqNoCase(name, "lm")) overlay::SwitchApp(name);
         else resp = "UNKNOWN_APP\n";
     } else if (EqNoCase(line, "BACK")) {
         overlay::Back();
@@ -101,6 +101,10 @@ std::string HandleCommand(const std::string& rawLine) {
         overlay::GetGeometry(&x, &y, &w, &h);
         char buf[96];
         snprintf(buf, sizeof(buf), "X=%d Y=%d W=%d H=%d\n", x, y, w, h);
+        resp = buf;
+    } else if (EqNoCase(line, "GET_PID") || EqNoCase(line, "PID")) {
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%lu\n", (unsigned long)GetCurrentProcessId());
         resp = buf;
     } else if (EqNoCase(line, "RELOAD_CONFIG")) {
         config::Reload();

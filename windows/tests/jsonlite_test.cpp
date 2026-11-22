@@ -35,5 +35,17 @@ int main() {
     CHECK(!ParseInt("1", 0, 15, nullptr));
     const std::string editor(100000, 'x');
     CHECK(ParseFlat("{\"value\":\"" + editor + "\"}", &m) && m["value"] == editor);
+    CHECK(!ParseFlat("{\"tokens\":[1,2]}", &m));
+    CHECK(ParseObject("{\"content\":\"héllo\\n世界\",\"timings\":{\"speed\":2},\"tokens\":[1,2]}", &m));
+    CHECK(m["content"] == "héllo\n世界" && m["timings"] == "{\"speed\":2}");
+    std::vector<std::string> items;
+    CHECK(ParseArray(m["tokens"], &items) && items.size() == 2 && items[1] == "2");
+    CHECK(ParseArray("[{\"role\":\"user\",\"content\":\"a,]b\"},[3,true],null]", &items) && items.size() == 3);
+    CHECK(ParseFlat(items[0], &m) && m["content"] == "a,]b");
+    CHECK(!ParseObject("{\"a\":{\"x\":1,\"x\":2}}", &m));
+    CHECK(!ParseArray("[1,]", &items));
+    CHECK(!ParseArray("[1]garbage", &items));
+    CHECK(!ParseObject("{\"a\":[{]}", &m));
+    CHECK(!ParseArray(std::string(40,'[') + "0" + std::string(40,']'), &items));
     std::puts("jsonlite_test: all checks passed");
 }

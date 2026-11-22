@@ -6,7 +6,7 @@ namespace lock_logic {
 namespace {
 constexpr unsigned kVkReturn = 0x0D;
 constexpr unsigned kVkEscape = 0x1B;
-constexpr unsigned kCtrl = 2, kShift = 8;
+constexpr unsigned kAlt = 1, kShift = 8;
 
 bool IsModifier(unsigned vk) {
     return (vk >= 0x10 && vk <= 0x12) ||  // SHIFT CONTROL MENU
@@ -26,21 +26,21 @@ Action Evaluate(unsigned vk, bool down, bool wasDown, unsigned mods, bool kHeld,
     if (s.killPending) {
         if (vk == kVkReturn) return Action::KillConfirm;
         if (vk == kVkEscape) return Action::KillCancel;
-        if (vk == 'K' && mods == (kCtrl | kShift)) return Action::None;  // pressing the chord again
+        if (vk == 'K' && mods == (kAlt | kShift)) return Action::None;  // pressing the chord again
         if (!IsModifier(vk)) return Action::KillAbort;
         return Action::None;
     }
 
-    // Full kill: Ctrl+Shift+K (works even while locked).
-    if (vk == 'K' && mods == (kCtrl | kShift)) return Action::KillPrompt;
+    // Full kill: Alt+Shift+K (works even while locked).
+    if (vk == 'K' && mods == (kAlt | kShift)) return Action::KillPrompt;
 
     if (!s.locked) {
-        if (vk == 'K' && mods == kShift) return Action::Lock;
+        if (vk == 'K' && mods == kAlt) return Action::Lock;
         return Action::None;
     }
 
-    // Locked: only the Shift+K+X chord (either press order) does anything.
-    if (mods == kShift && ((vk == 'K' && xHeld) || (vk == 'X' && kHeld))) return Action::Unlock;
+    // Locked: only the Alt+K+X chord (either press order) does anything.
+    if (mods == kAlt && ((vk == 'K' && xHeld) || (vk == 'X' && kHeld))) return Action::Unlock;
     return Action::None;
 }
 

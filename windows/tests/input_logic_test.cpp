@@ -59,7 +59,7 @@ int main() {
         CHECK(!r2.hotkey && !r2.swallow && !r2.repeat);
         h.hotkey = true;
         CHECK(s.Key('Y', true, h).hotkey);
-        CHECK(s.Key('Y', true, h).hotkey);  // held Shift+Y keeps repeating as a hotkey
+        CHECK(s.Key('Y', true, h).hotkey);  // held Alt+Y keeps repeating as a hotkey
     }
     // A key held while routing ends stays swallowed until release; repeats never leak.
     {

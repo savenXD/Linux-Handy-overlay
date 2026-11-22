@@ -101,7 +101,7 @@ struct ComString {
     std::string Text() const { return p ? Narrow(p) : std::string(); }
 };
 bool Live(int i, unsigned gen) { return !g_shuttingDown && g.views[i].generation == gen && g.views[i].core; }
-int ActiveIndex() { return kChat; }
+int ActiveIndex() { return (g_app=="lab" || g_app=="lm")?kUi:kChat; }
 View& Active() { return g.views[ActiveIndex()]; }
 void UpdateLayout();
 void CreateView(int i);
@@ -314,9 +314,9 @@ bool ConfigureView(int i) {
                 return;
             }
             g.uiLoaded = true;
-            if (!g.contentStarted) {
+            if (!g.contentStarted && g_app=="chatgpt") {
                 g.contentStarted = true;
-                CreateView(kChat);  // preloaded so ChatGPT opens instantly
+                CreateView(kChat);  // online content is created only after explicit navigation
             }
         }
         UpdateLayout();
@@ -385,7 +385,7 @@ bool ConfigureView(int i) {
         if (!count || count >= 32768) return false;
         std::wstring folder(exe, count);
         folder = folder.substr(0, folder.find_last_of(L"\\/")) + L"\\ui";
-        for (const auto* file : {L"index.html", L"cronq.css", L"cronq.js"}) {
+        for (const auto* file : {L"index.html", L"cronq.css", L"cronq.js", L"lab.html", L"lm.css", L"lm.js"}) {
             const auto path = folder + L"\\" + file;
             DWORD attributes = GetFileAttributesW(path.c_str());
             if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY)) {
@@ -724,6 +724,7 @@ void SetActiveApp(const std::string& name) {
     g_app = name;
     if (input::GetTypingTarget() == input::TypingTarget::Overlay) PrepareTypingTarget();
 #ifdef CRONQ_WEBVIEW2
+    if(name=="chatgpt" && g.environment && !g.contentStarted){g.contentStarted=true;CreateView(kChat);}
     g.slotValid = false;
     UpdateLayout();
 #endif
@@ -876,7 +877,7 @@ ICoreWebView2* GetCurrentKeyTarget() {
 static bool HoverAllowed(int index,POINT point) {
     if(g_shuttingDown||!overlay::IsVisible()||hotkey::IsLocked()||
        input::GetGhostMode()!=input::GhostMode::Off||input::GetTypingTarget()!=input::TypingTarget::None||
-       (g_app!="chatgpt"&&!HasPopup())||index!=(HasPopup()?kPopup:kChat))return false;
+       (g_app!="chatgpt"&&g_app!="lm"&&!HasPopup())||index!=(HasPopup()?kPopup:ActiveIndex()))return false;
     auto& view=g.views[index];
     if(!view.core||!view.host||!IsWindowVisible(view.host))return false;
     HWND hit=WindowFromPoint(point);
@@ -899,8 +900,8 @@ void CheckTypingHover() {
     if(point.x==previous.x&&point.y==previous.y)return;
     if(g_shuttingDown||!overlay::IsVisible()||hotkey::IsLocked()||
        input::GetGhostMode()==input::GhostMode::On||input::GetTypingTarget()!=input::TypingTarget::None||
-       (g_app!="chatgpt"&&!HasPopup()))return;
-    int index=HasPopup()?kPopup:kChat;
+       (g_app!="chatgpt"&&g_app!="lm"&&!HasPopup()))return;
+    int index=HasPopup()?kPopup:ActiveIndex();
     auto& view=g.views[index];
     if(view.hoverPending)return;
     previous=point;
@@ -951,11 +952,11 @@ bool TypingBindingReady() {
 void PrepareTypingTarget() {
 #ifdef CRONQ_WEBVIEW2
     if (input_delivery::Busy() || g_shuttingDown || input::GetTypingTarget() != input::TypingTarget::Overlay ||
-        (g_app != "chatgpt" && !HasPopup()))
+        (g_app != "chatgpt" && g_app != "lab" && g_app != "lm" && !HasPopup()))
         return;
     const int index = HasPopup() ? kPopup : ActiveIndex();
     auto &view = g.views[index];
-    if (!view.core || !view.guardReady || view.loading || g_bindingPending)
+    if (!view.core || (!view.guardReady && g_app!="lab" && g_app!="lm") || view.loading || g_bindingPending)
         return;
     g_bindingPending = true;
     const auto session = input_delivery::Generation();
@@ -966,6 +967,16 @@ void PrepareTypingTarget() {
       const editable=e=>e&&!e.disabled&&!e.readOnly&&e.getClientRects().length&&
         (e.isContentEditable||e.tagName==='TEXTAREA'||
          (e.tagName==='INPUT'&&/^(text|search|email|url|tel|number|password)$/i.test(e.type)));
+      const frame=document.getElementById('lab-frame');
+      if(frame&&!document.getElementById('lab').hidden){
+        const doc=frame.contentDocument,editor=doc?.getElementById('problem-search');
+        const editing=editor&&doc.activeElement===editor&&!doc.getElementById('library').hidden;
+        if(!editing&&!String(doc?.getSelection()).trim())return null;
+        if(document.activeElement!==frame)return null;
+        s.bound=frame;s.labEditor=editing?editor:null;s.labDocument=doc;s.ready=true;s.lease=1;
+        return s.epoch;
+      }
+      s.labEditor=null;s.labDocument=null;
       let editor=document.activeElement;
       if(editor&&(editor.tagName==='IFRAME'||editor.shadowRoot?.activeElement))return null;
       if(!editable(editor)){
@@ -1006,7 +1017,7 @@ void CheckTypingBinding(std::function<void(bool)> done) {
     const int index = g_boundView;
     const auto controller = g_boundController;
     std::string script = "(()=>{const s=window.__cronqInputLease;return !!(s&&s.ready&&s.bound?.isConnected&&"
-                         "s.bound===document.activeElement&&s.epoch===" +
+                         "s.bound===document.activeElement&&(!s.labDocument||((s.labEditor&&s.labDocument.activeElement===s.labEditor&&!s.labDocument.getElementById('library').hidden)||String(s.labDocument.getSelection()).trim().length>0))&&s.epoch===" +
                          g_boundEpoch + ");})()";
     auto callback = MakeHandler<ICoreWebView2ExecuteScriptCompletedHandler, HRESULT, LPCWSTR>(
         [done, session, index, controller](HRESULT hr, LPCWSTR result) -> HRESULT {
@@ -1057,6 +1068,9 @@ void DispatchKeyEvent(WPARAM vk, LPARAM lParam) {
     if (ki.isModifier) return;
 
     int modifiers = static_cast<int>((lParam >> 1) & 15);
+    if((g_app=="lab" || g_app=="lm") && modifiers==2 && (vk=='V'||vk=='C'||vk=='X'||vk=='A')) {
+        DispatchClipboardAction(vk,lParam);return;
+    }
 
     std::string typeStr = isDown ? "keyDown" : "keyUp";
     std::string keyStr = ki.key;
@@ -1128,6 +1142,13 @@ void DispatchClipboardAction(WPARAM vk, LPARAM lParam) {
     if (!target) return;
 
     bool isDown = (lParam & 1) != 0;
+    if(g_app=="lab" || g_app=="lm") {
+        if(isDown) {
+            const char *action=vk=='V'?"paste":vk=='C'?"copy":vk=='X'?"cut":vk=='A'?"selectAll":nullptr;
+            if(action)PostUiMessage(std::string("{\"type\":\"")+(g_app=="lm"?"lm":"lab")+"-clipboard-action\",\"action\":\""+action+"\"}");
+        }
+        return;
+    }
     key_translate::KeyInfo ki = key_translate::TranslateVk(static_cast<int>(vk));
 
     if (!isDown) {

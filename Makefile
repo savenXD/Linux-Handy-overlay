@@ -8,9 +8,9 @@ CRONQ_DATA_DIR ?= $(if $(XDG_DATA_HOME),$(XDG_DATA_HOME),$(HOME)/.local/share)
 CRONQ_CONFIG_DIR ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)
 
 TARGET = bin/cronq
-SRCS = src/main.c src/window.c src/hotkey.c src/raise.c src/xutil.c src/input.c src/config.c src/chat_view.c src/theme.c src/killswitch.c src/capture_guard.c src/lifecycle.c
+SRCS = src/main.c src/window.c src/hotkey.c src/raise.c src/xutil.c src/input.c src/config.c src/chat_view.c src/theme.c src/killswitch.c src/capture_guard.c src/lifecycle.c src/lab_view.c
 OBJS = $(SRCS:.c=.o)
-HEADERS = shared/hover_focus_script.inc src/chatgpt_script.inc src/window.h src/hotkey.h src/raise.h src/xutil.h src/input.h src/config.h src/chat_view.h src/theme.h src/killswitch.h src/capture_guard.h src/lifecycle.h
+HEADERS = shared/hover_focus_script.inc src/chatgpt_script.inc src/window.h src/hotkey.h src/raise.h src/xutil.h src/input.h src/config.h src/chat_view.h src/theme.h src/killswitch.h src/capture_guard.h src/lifecycle.h src/lab_view.h shared/lab_page.inc
 
 ADVERSARIES = tests/stackcheck tests/adversary/adv1_ewmh tests/adversary/adv2_override tests/adversary/adv3_focuslock
 TEST_BINS = $(ADVERSARIES) tests/colorwin

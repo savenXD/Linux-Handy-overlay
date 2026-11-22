@@ -36,6 +36,7 @@ void         input_toggle_ghost_mode(void);
 
 GrabStatus   input_get_grab_status(void);
 void         input_release_grab(void);
+void         input_set_lab_search_typing(gboolean active);
 
 void         input_notify_native_click(GdkEventButton *event);
 void         input_notify_overlay_hidden(void);

@@ -124,7 +124,7 @@ void CALLBACK Tick(HWND, UINT, UINT_PTR, DWORD) {
             overlay::ShowToast("God-copy: saved internally and sent to clipboard");
         } else if (GetTickCount64() >= g_clipboardDeadline) {
             Stop();
-            overlay::ShowToast("God-copy: saved internally; clipboard busy. Use Ctrl+Shift+V");
+            overlay::ShowToast("God-copy: saved internally; clipboard busy. Use Ctrl+Alt+V");
         }
         return;
     }

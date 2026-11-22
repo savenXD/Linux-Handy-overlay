@@ -16,7 +16,7 @@ LRESULT CALLBACK BrokenHook(int code, WPARAM wp, LPARAM lp) {
     const LONG mode = InterlockedCompareExchange(&consume, 0, 0);
     const auto* key = reinterpret_cast<const KBDLLHOOKSTRUCT*>(lp);
     if (mode == 2) {
-        if (key->vkCode == VK_SHIFT || key->vkCode == VK_LSHIFT || key->vkCode == VK_RSHIFT) return 1;
+        if (key->vkCode == VK_MENU || key->vkCode == VK_LMENU || key->vkCode == VK_RMENU) return 1;
         return CallNextHookEx(nullptr, code, wp, lp);
     }
     if (mode == 3 && key->vkCode != 'X') return CallNextHookEx(nullptr, code, wp, lp);
@@ -78,15 +78,15 @@ void Key(WORD vk, bool down) {
     SendInput(1, &key, sizeof(key));
     Pump(40);
 }
-void Shift(WORD vk) {
-    Key(VK_SHIFT, true); Key(vk, true); Key(vk, false); Key(VK_SHIFT, false);
+void Alt(WORD vk) {
+    Key(VK_MENU, true); Key(vk, true); Key(vk, false); Key(VK_MENU, false);
     Pump(300);
 }
 }
 int main() {
     HWND overlay = FindWindowW(L"CronqOverlayWindow", nullptr);
     if (!overlay || !Has("LOCKED=FALSE") || !Has("RAW_MONITOR=TRUE")) {
-        std::puts("FAIL: requires unlocked isolated daemon with default Shift+X and raw keyboard support");
+        std::puts("FAIL: requires unlocked isolated daemon with default Alt+X and raw keyboard support");
         return 1;
     }
     int failures = 0;
@@ -134,7 +134,7 @@ int main() {
     const long burstBefore = Metric("KEY_EVENTS");
     SendInput(600, burst, sizeof(INPUT)); Pump(800);
     check("batched repeated letters are neither duplicated nor dropped", Metric("KEY_EVENTS") == burstBefore + 300);
-    Shift('X');
+    Alt('X');
     check("show/hide survives an upstream hook that skips Cronq", Has("VISIBLE=FALSE"));
     check("hide retains shared typing", Has("TARGET=OVERLAY") && Has("GRAB=SHARED"));
     StopBlocker();
@@ -149,29 +149,29 @@ int main() {
     Pump(10000);
     Command("SHOW");
     if (!StartBlocker(true)) { StopBlocker(); return 1; }
-    Shift('X');
+    Alt('X');
     check("raw show/hide survives a consuming hook", Has("VISIBLE=FALSE"));
     Command("SHOW");
     ShowWindow(second, SW_SHOW); SetForegroundWindow(second); Pump(1300);
     check("external fixture B has foreground focus", GetForegroundWindow() == second);
-    Shift('X');
+    Alt('X');
     check("show/hide still works after competing foreground changes", Has("VISIBLE=FALSE"));
     check("repair preserves external foreground focus", GetForegroundWindow() == second);
     StopBlocker();
     Command("SHOW");
     if (!StartBlocker(2)) { StopBlocker(); return 1; }
-    Shift('X');
-    check("raw-only Shift combines with hook-delivered X", Has("VISIBLE=FALSE"));
+    Alt('X');
+    check("raw-only Alt combines with hook-delivered X", Has("VISIBLE=FALSE"));
     StopBlocker();
     Command("SHOW");
     if (!StartBlocker(3)) { StopBlocker(); return 1; }
-    Shift('K');
-    Key(VK_SHIFT, true); Key('K', true); Key('X', true);
-    Key('X', false); Key('K', false); Key(VK_SHIFT, false); Pump(300);
+    Alt('K');
+    Key(VK_MENU, true); Key('K', true); Key('X', true);
+    Key('X', false); Key('K', false); Key(VK_MENU, false); Pump(300);
     check("unlock combines hook-delivered K with raw-only X", Has("LOCKED=FALSE"));
-    Shift('K');
-    Key(VK_SHIFT, true); Key('X', true); Key('K', true);
-    Key('K', false); Key('X', false); Key(VK_SHIFT, false); Pump(300);
+    Alt('K');
+    Key(VK_MENU, true); Key('X', true); Key('K', true);
+    Key('K', false); Key('X', false); Key(VK_MENU, false); Pump(300);
     check("reverse unlock combines raw-only X with hook-delivered K", Has("LOCKED=FALSE"));
     StopBlocker();
     // Simulate Shell's notifications to verify the mouse recovery callback,
@@ -180,11 +180,11 @@ int main() {
     Command("HIDE");
     PostMessageW(overlay, WM_APP + 45, 1, WM_LBUTTONUP); Pump(100);
     check("tray notification shows a hidden overlay", Has("VISIBLE=TRUE"));
-    Shift('K');
+    Alt('K');
     PostMessageW(overlay, WM_APP + 45, 1, WM_RBUTTONUP); Pump(100);
     check("mouse repair respects lock", Has("LOCKED=TRUE") && Has("VISIBLE=FALSE"));
-    Key(VK_SHIFT, true); Key('K', true); Key('X', true);
-    Key('X', false); Key('K', false); Key(VK_SHIFT, false); Pump(300);
+    Key(VK_MENU, true); Key('K', true); Key('X', true);
+    Key('X', false); Key('K', false); Key(VK_MENU, false); Pump(300);
     check("unlock still works after mouse repair", Has("LOCKED=FALSE"));
     Command("MODE normal"); Command("SHOW");
     DestroyWindow(first); DestroyWindow(second);

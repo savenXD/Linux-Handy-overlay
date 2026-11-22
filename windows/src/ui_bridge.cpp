@@ -1,5 +1,7 @@
 #include "ui_bridge.h"
 
+#include <windows.h>
+#include <commdlg.h>
 #include <deque>
 #include <locale>
 #include <sstream>
@@ -9,6 +11,7 @@
 #include "input.h"
 #include "hotkey.h"
 #include "jsonlite.h"
+#include "lm.h"
 #include "overlay.h"
 #include "snap.h"
 #include "theme.h"
@@ -92,9 +95,71 @@ void OnMessage(const std::string& text) {
         if (!Number(m, "x", &x) || !Number(m, "y", &y) || !Number(m, "w", &w) || !Number(m, "h", &h)) return;
         RECT r = {x, y, x + w, y + h};
         chat_view::ResizeContent(r);
+    } else if(type=="lab-paste" || type=="lm-paste") {
+        const bool local = type=="lm-paste";
+        int requestId;
+        if(std::string(overlay::CurrentApp())!=(local?"lm":"lab")||!overlay::IsVisible()||!Number(m,"requestId",&requestId))return;
+        bool ok=false;std::string text;
+        if(OpenClipboard(overlay::Hwnd())) {
+            HANDLE block=GetClipboardData(CF_UNICODETEXT);
+            if(block) {
+                const SIZE_T bytes=GlobalSize(block);
+                const auto *value=static_cast<const wchar_t*>(GlobalLock(block));
+                if(value&&bytes<=2*1048576) {
+                    const SIZE_T count=bytes/sizeof(wchar_t);
+                    SIZE_T length=0;while(length<count&&value[length])++length;
+                    if(length<count){text=Narrow(std::wstring(value,length));ok=text.size()<=1048576;}
+                }
+                if(value)GlobalUnlock(block);
+            }
+            CloseClipboard();
+        }
+        PostToUi(std::string("{\"type\":\"")+(local?"lm":"lab")+"-paste-result\",\"requestId\":"+std::to_string(requestId)+",\"ok\":"+(ok?"true":"false")+",\"text\":\""+json::Escape(ok?text:"")+"\"}");
+    } else if(type == "lab-search-typing") {
+        if(std::string(overlay::CurrentApp())=="lab")input::SetLabSearchTyping(m["active"]=="true");
+    } else if (type == "copy" || type == "lm-copy") {
+        const bool local = type=="lm-copy";
+        int requestId;
+        if(std::string(overlay::CurrentApp())!=(local?"lm":"lab") || !Number(m,"requestId",&requestId) || m["text"].size()>1048576)return;
+        const auto text=Widen(m["text"]);
+        bool ok=false;
+        if(OpenClipboard(overlay::Hwnd())) {
+            const SIZE_T bytes=(text.size()+1)*sizeof(wchar_t);
+            HGLOBAL block=GlobalAlloc(GMEM_MOVEABLE,bytes);
+            if(block) {
+                void *target=GlobalLock(block);
+                if(target) {
+                    memcpy(target,text.c_str(),bytes);GlobalUnlock(block);
+                    if(EmptyClipboard() && SetClipboardData(CF_UNICODETEXT,block)){ok=true;block=nullptr;}
+                }
+                if(block)GlobalFree(block);
+            }
+            CloseClipboard();
+        }
+        PostToUi(std::string("{\"type\":\"")+(local?"lm":"lab")+"-copy-result\",\"requestId\":"+std::to_string(requestId)+",\"ok\":"+(ok?"true":"false")+"}");
+    } else if (type == "lm-focus") {
+        if(std::string(overlay::CurrentApp())=="lm")input::SetTypingTarget(m["active"]=="true"?input::TypingTarget::Overlay:input::TypingTarget::None);
+    } else if (type == "lm-browse") {
+        if (std::string(overlay::CurrentApp()) == "lm") {
+            wchar_t fileBuf[MAX_PATH] = {0};
+            OPENFILENAMEW ofn{};
+            ofn.lStructSize = sizeof(ofn);
+            ofn.hwndOwner = overlay::Hwnd();
+            ofn.lpstrFilter = L"GGUF Models (*.gguf)\0*.gguf\0All Files (*.*)\0*.*\0";
+            ofn.lpstrFile = fileBuf;
+            ofn.nMaxFile = MAX_PATH;
+            ofn.lpstrTitle = L"Select GGUF Model";
+            ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER;
+            if (GetOpenFileNameW(&ofn)) {
+                const std::string chosen = Narrow(fileBuf);
+                PostToUi("{\"type\":\"lm-browse-result\",\"path\":\"" + json::Escape(chosen) + "\"}");
+            }
+        }
+    } else if (type.rfind("lm-",0)==0) {
+        if(std::string(overlay::CurrentApp())=="lm")lm::OnMessage(m);
     } else if (type == "nav") {
         const auto& app = m["app"];
-        if (app == "home" || app == "chatgpt") overlay::SwitchApp(app);
+        if (app == "home" || app == "chatgpt" || app == "lab" || app == "lm") overlay::SwitchApp(app);
     } else if (type == "back")
         overlay::Back();
     else if (type == "reset")

@@ -13,8 +13,8 @@ constexpr UINT_PTR kSnapRevertTimerId = 1003;
 bool Init();
 void Cleanup();
 void Run();
-void RunExperimental();  // Shift+O: WGC-only, temporary Windows 11 test
-void RunExperimentalWindow();  // Ctrl+Shift+O: foreground-window WGC
+void RunExperimental();  // Alt+O: WGC-only, temporary Windows 11 test
+void RunExperimentalWindow();  // Alt+Shift+O: foreground-window WGC
 bool IsSnapping();
 
 void OnSnapTimeout();

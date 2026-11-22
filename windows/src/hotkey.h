@@ -1,4 +1,4 @@
-// Global Shift+<key> hotkeys and low-level keyboard/mouse hooks on a dedicated thread.
+// Global Alt+<key> hotkeys and low-level keyboard/mouse hooks on a dedicated thread.
 #pragma once
 
 #include "common.h"
@@ -8,25 +8,27 @@ namespace hotkey {
 
 enum class Id : int {
     None = 0,
-    Toggle,       // Shift+X
-    Ghost,        // Shift+G
-    OpacityDec,   // Shift+A
-    OpacityInc,   // Shift+S
-    Fullscreen,   // Shift+F
-    DefaultSize,  // Shift+D
-    Snap,         // Shift+P
-    SnapWgc,      // Shift+O: temporary Windows Graphics Capture experiment
-    SnapWgcWindow, // Ctrl+Shift+O: foreground window via WGC
-    Mode,         // Shift+M: normal app / overlay typing target
-    Camouflage,   // Shift+C toggles minimal camouflage
-    Tone,         // Shift+T switches Light/Dark without changing transparency
-    DockLeft,     // Shift+Left Arrow: save bottom-left corner
-    DockRight,    // Shift+Right Arrow: save bottom-right corner
-    GodCopy,      // Ctrl+Shift+C reads selected text independently of Ctrl+C
-    GodPaste,     // Ctrl+Shift+V sends the retained text
-    Lock,         // Shift+K (hide + disable every other hotkey)
-    Unlock,       // Shift+K+X chord while locked
-    KillPrompt,   // Ctrl+Shift+K
+    Toggle,       // Alt+X
+    Ghost,        // Alt+G
+    OpacityDec,   // Alt+A
+    OpacityInc,   // Alt+S
+    Fullscreen,   // Alt+F
+    DefaultSize,  // Alt+D
+    Snap,         // Alt+P
+    SnapWgc,      // Alt+O: temporary Windows Graphics Capture experiment
+    SnapWgcWindow, // Alt+Shift+O: foreground window via WGC
+    Mode,         // Alt+M: normal app / overlay typing target
+    Camouflage,   // Alt+C toggles minimal camouflage
+    Tone,         // Alt+T switches Light/Dark without changing transparency
+    DockLeft,     // Alt+Left Arrow: save bottom-left corner
+    DockRight,    // Alt+Right Arrow: save bottom-right corner
+    GodCopy,      // Ctrl+Alt+C reads selected text independently of Ctrl+C
+    GodPaste,     // Ctrl+Alt+V sends the retained text
+    LmStart,      // Alt+A+S starts the selected local model
+    LmStop,       // Alt+A+K stops only the app-owned model process
+    Lock,         // Alt+K (hide + disable every other hotkey)
+    Unlock,       // Alt+K+X chord while locked
+    KillPrompt,   // Alt+Shift+K
     KillConfirm,  // Enter while the kill prompt is up
     KillCancel,   // Esc while the kill prompt is up
     Count

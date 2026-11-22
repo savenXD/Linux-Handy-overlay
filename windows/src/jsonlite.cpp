@@ -9,6 +9,8 @@ namespace {
 class Parser {
     const std::string& s;
     size_t i = 0;
+    bool nested = false;
+    unsigned depth = 0;
     void Ws() {
         while (i < s.size() && (s[i] == ' ' || s[i] == '\n' || s[i] == '\r' || s[i] == '\t')) ++i;
     }
@@ -108,6 +110,22 @@ class Parser {
         Ws();
         if (i == s.size()) return false;
         if (s[i] == '"') return String(out);
+        if (nested && (s[i] == '{' || s[i] == '[')) {
+            if (++depth > 32) return false;
+            const size_t start = i;
+            bool ok;
+            if (s[i] == '{') {
+                std::map<std::string, std::string> object;
+                ok = Object(object);
+            } else {
+                std::vector<std::string> array;
+                ok = Array(array);
+            }
+            --depth;
+            if (!ok) return false;
+            out = s.substr(start, i - start);
+            return true;
+        }
         for (auto p : {"true", "false", "null"}) {
             std::string v = p;
             if (s.compare(i, v.size(), v) == 0) {
@@ -139,8 +157,8 @@ class Parser {
     }
 
    public:
-    explicit Parser(const std::string& text) : s(text) {}
-    bool Parse(std::map<std::string, std::string>& out) {
+    explicit Parser(const std::string& text, bool allowNested = false) : s(text), nested(allowNested) {}
+    bool Object(std::map<std::string, std::string>& out) {
         if (!Take('{')) return false;
         if (!Take('}')) {
             do {
@@ -151,8 +169,23 @@ class Parser {
             } while (Take(','));
             if (!Take('}')) return false;
         }
-        Ws();
-        return i == s.size();
+        return true;
+    }
+    bool Array(std::vector<std::string>& out) {
+        if (!Take('[')) return false;
+        if (!Take(']')) {
+            do {
+                std::string value;
+                if (!Value(value)) return false;
+                out.push_back(std::move(value));
+            } while (Take(','));
+            if (!Take(']')) return false;
+        }
+        return true;
+    }
+    bool End() { Ws(); return i == s.size(); }
+    bool Parse(std::map<std::string, std::string>& out) {
+        return Object(out) && End();
     }
 };
 }  // namespace
@@ -160,6 +193,21 @@ bool ParseFlat(const std::string& text, std::map<std::string, std::string>* out)
     if (!out || text.size() > 16u * 1024u * 1024u) return false;
     std::map<std::string, std::string> result;
     if (!Parser(text).Parse(result)) return false;
+    *out = std::move(result);
+    return true;
+}
+bool ParseObject(const std::string& text, std::map<std::string, std::string>* out) {
+    if (!out || text.size() > 16u * 1024u * 1024u) return false;
+    std::map<std::string, std::string> result;
+    if (!Parser(text, true).Parse(result)) return false;
+    *out = std::move(result);
+    return true;
+}
+bool ParseArray(const std::string& text, std::vector<std::string>* out) {
+    if (!out || text.size() > 16u * 1024u * 1024u) return false;
+    std::vector<std::string> result;
+    Parser parser(text, true);
+    if (!parser.Array(result) || !parser.End()) return false;
     *out = std::move(result);
     return true;
 }

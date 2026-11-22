@@ -15,6 +15,8 @@
 #include <jsc/jsc.h>
 #include <stdio.h>
 #include <string.h>
+#include <signal.h>
+#include <unistd.h>
 
 static int failures;
 static Display *dpy;
@@ -69,10 +71,19 @@ int main(int argc,char **argv) {
         if(expected)g_object_unref(expected);
         return match?0:1;
     }
+    if(argc==3&&!strcmp(argv[1],"--clipboard-owner")) {
+        gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD),argv[2],-1);
+        gtk_main();return 0;
+    }
     xutil_install_error_handlers();config_init();input_init();
     chat_view_init();raise_init();window_init(TRUE);check("hotkey initialization",hotkey_init());
     lifecycle_init();
     dpy=XOpenDisplay(NULL);
+    /* Xephyr can inherit a modifier held when its host window was focused. Reset
+     * the disposable test display so desktop keyboard state cannot alter fixtures. */
+    KeySym modifiers[]={XK_Alt_L,XK_Alt_R,XK_Control_L,XK_Control_R,XK_Shift_L,XK_Shift_R,XK_Super_L,XK_Super_R};
+    for(unsigned i=0;i<G_N_ELEMENTS(modifiers);i++)XTestFakeKeyEvent(dpy,XKeysymToKeycode(dpy,modifiers[i]),False,CurrentTime);
+    XSync(dpy,False);pump(80);
     GtkWidget *external=gtk_window_new(GTK_WINDOW_TOPLEVEL),*entry=gtk_entry_new();
     gtk_window_set_default_size(GTK_WINDOW(external),400,180);gtk_window_move(GTK_WINDOW(external),650,100);
     g_signal_connect(entry,"key-press-event",G_CALLBACK(debug_entry),NULL);
@@ -94,11 +105,85 @@ int main(int argc,char **argv) {
     printf("NORMAL observed: [%s]\n",gtk_entry_get_text(GTK_ENTRY(entry)));
     check("normal typing reaches external app",!strcmp(gtk_entry_get_text(GTK_ENTRY(entry)),"n"));
     check("error page replaces launcher",find_class(overlay_get_window_widget(),"error-title") && count_class(overlay_get_window_widget(),"app-button")==0);
-    check("only status dots remain in header",!find_class(overlay_get_window_widget(),"theme-btn") && !find_class(overlay_get_window_widget(),"top-ctrl-btn"));
+    check("header removed; status dots share footer",find_class(overlay_get_window_widget(),"card-footer") && find_class(overlay_get_window_widget(),"card-status") && !find_class(overlay_get_window_widget(),"status-bar") &&!find_class(overlay_get_window_widget(),"theme-btn") && !find_class(overlay_get_window_widget(),"top-ctrl-btn"));
     overlay_show_toast("Fullscreen mode");
     check("status actions create no notification bubble",!find_class(overlay_get_window_widget(),"toast-box"));
     check("four footer actions retained",count_class(overlay_get_window_widget(),"nav-button")==4);
     check("four footer click-zone markers",count_class(overlay_get_window_widget(),"nav-target-dot")==4);
+    const char *chat_uri=webkit_web_view_get_uri(chat_view_get_chatgpt_view());
+    check("Home has no online ChatGPT preload",!chat_uri||!strcmp(chat_uri,"about:blank"));
+    GtkWidget *lab_word=find_class(overlay_get_window_widget(),"lab-word");
+    int lx=0,ly=0,lox=0,loy=0;
+    gtk_widget_translate_coordinates(lab_word,overlay_get_window_widget(),0,0,&lx,&ly);
+    gdk_window_get_origin(gtk_widget_get_window(overlay_get_window_widget()),&lox,&loy);
+    XTestFakeMotionEvent(dpy,-1,lox+lx+8,loy+ly+8,CurrentTime);
+    XTestFakeButtonEvent(dpy,1,True,CurrentTime);XTestFakeButtonEvent(dpy,1,False,CurrentTime);XFlush(dpy);pump(100);
+    check("single page click keeps Home",!strcmp(overlay_get_current_app(),"home"));
+    XTestFakeButtonEvent(dpy,1,True,CurrentTime);XTestFakeButtonEvent(dpy,1,False,CurrentTime);XFlush(dpy);pump(400);
+    check("double page click opens offline Python Lab",!strcmp(overlay_get_current_app(),"lab"));
+    WebKitWebView *lab=WEBKIT_WEB_VIEW(find_class(overlay_get_window_widget(),"lab-view"));
+    for(int wait=0;wait<50;wait++){if(!strcmp(eval(lab,"String(!!window.Lab)"),"true"))break;pump(100);}
+    check("offline library has 20 numbered slots",!strcmp(eval(lab,"String(document.querySelectorAll('.problem').length)"),"20"));
+    check("Lab heading renamed",!strcmp(eval(lab,"document.querySelector('#library h1').textContent"),"Lab page"));
+    const char *search_point=eval(lab,"(()=>{const r=document.getElementById('problem-search').getBoundingClientRect();return [Math.round(r.x+50),Math.round(r.y+20)].join(',')})()");
+    int search_x=0,search_y=0;sscanf(search_point,"%d,%d",&search_x,&search_y);
+    int search_ox=0,search_oy=0;gdk_window_get_origin(gtk_widget_get_window(GTK_WIDGET(lab)),&search_ox,&search_oy);
+    XTestFakeMotionEvent(dpy,-1,search_ox+search_x,search_oy+search_y,CurrentTime);XFlush(dpy);pump(80);
+    XTestFakeButtonEvent(dpy,1,True,CurrentTime);XTestFakeButtonEvent(dpy,1,False,CurrentTime);XFlush(dpy);pump(250);
+    check("search focus enables local typing",input_get_typing_target()==TYPING_TARGET_OVERLAY);
+    gtk_entry_set_text(GTK_ENTRY(entry),"");
+    key(XK_x,true);key(XK_x,false);
+    check("search typing reaches only search box",!strcmp(eval(lab,"document.getElementById('problem-search').value"),"x")&&!strcmp(gtk_entry_get_text(GTK_ENTRY(entry)),""));
+    check("search typing preserves foreground focus",focus()==original);
+    eval(lab,"document.getElementById('problem-search').value=''");
+    GPid clipboard_owner=0;
+    gchar *owner_args[]={argv[0],"--clipboard-owner","Solar Home Battery",NULL};
+    g_spawn_async(NULL,owner_args,NULL,G_SPAWN_DO_NOT_REAP_CHILD|G_SPAWN_STDOUT_TO_DEV_NULL,NULL,NULL,&clipboard_owner,NULL);
+    for(int attempt=0;attempt<30;attempt++) {
+        pump(30);char *text=gtk_clipboard_wait_for_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD));
+        bool ready=text&&!strcmp(text,"Solar Home Battery");g_free(text);if(ready)break;
+    }
+    key(XK_Control_L,true);key(XK_v,true);key(XK_v,false);key(XK_Control_L,false);pump(250);
+    check("search supports native clipboard paste",!strcmp(eval(lab,"document.getElementById('problem-search').value"),"Solar Home Battery"));
+    key(XK_Control_L,true);key(XK_a,true);key(XK_a,false);key(XK_c,true);key(XK_c,false);key(XK_Control_L,false);pump(180);
+    char *search_copy=gtk_clipboard_wait_for_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD));
+    check("Ctrl+C copies search selection",search_copy&&!strcmp(search_copy,"Solar Home Battery"));g_free(search_copy);
+    key(XK_Control_L,true);key(XK_x,true);key(XK_x,false);key(XK_Control_L,false);pump(180);
+    check("Ctrl+X cuts only after clipboard success",!strcmp(eval(lab,"document.getElementById('problem-search').value"),""));
+    key(XK_Control_L,true);key(XK_v,true);key(XK_v,false);key(XK_Control_L,false);pump(180);
+    if(clipboard_owner){kill(clipboard_owner,SIGTERM);g_spawn_close_pid(clipboard_owner);}
+    check("keyword search filters native cards",!strcmp(eval(lab,"String(document.querySelectorAll('.problem').length)"),"1"));
+    eval(lab,"document.getElementById('clear-search').click();document.getElementById('problem-search').blur()");pump(200);
+    check("leaving search releases typing",input_get_typing_target()==TYPING_TARGET_NONE);
+    check("clearing search restores all cards",!strcmp(eval(lab,"String(document.querySelectorAll('.problem').length)"),"20"));
+    eval(lab,"document.querySelector('.problem.ready').click()");
+    check("offline notebook has seven cells",!strcmp(eval(lab,"String(document.querySelectorAll('.cell').length)"),"7"));
+    check("only the ten added solution lines are highlighted",!strcmp(eval(lab,"String(document.querySelectorAll('.code-line.added').length)"),"10"));
+    eval(lab,"(()=>{const line=document.querySelector('[data-cell=\"4\"] .added .line-text');const range=document.createRange();range.selectNodeContents(line);window.getSelection().removeAllRanges();window.getSelection().addRange(range)})()");pump(150);
+    key(XK_Control_L,true);key(XK_c,true);key(XK_c,false);key(XK_Control_L,false);pump(150);
+    char *selected_code=gtk_clipboard_wait_for_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD));
+    check("Ctrl+C copies selected notebook code",selected_code&&!strcmp(selected_code,eval(lab,"String(window.getSelection())")));g_free(selected_code);
+    eval(lab,"window.getSelection().removeAllRanges()");pump(100);
+    eval(lab,"document.querySelector('[data-cell=\"4\"] .copy-cell').click()");pump(200);
+    char *copied=gtk_clipboard_wait_for_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD));
+    check("native notebook Copy cell preserves source and indentation",copied&&!strcmp(copied,eval(lab,"JSON.parse(document.getElementById('lab-data').textContent)[0].cells[3].solved")));
+    g_free(copied);
+    eval(lab,"document.querySelector('[data-cell=\"5\"] .copy-solution').click()");pump(200);
+    copied=gtk_clipboard_wait_for_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD));
+    check("native Copy solution excludes the scaffold",copied&&!strcmp(copied,eval(lab,"JSON.parse(document.getElementById('lab-data').textContent)[0].cells[4].solution")));
+    g_free(copied);
+    check("library copy preserves external foreground focus",focus()==original);
+    chord(XK_m);
+    check("offline reader cannot intercept desktop typing",input_get_typing_target()==TYPING_TARGET_NONE);
+    eval(lab,"document.getElementById('relevant').click()");
+    check("relevant view contains only cells one, four and five",!strcmp(eval(lab,"Array.from(document.querySelectorAll('.cell')).map(c=>c.dataset.cell).join(',')"),"1,4,5"));
+    check("relevant view keeps solution highlights",!strcmp(eval(lab,"String(document.querySelectorAll('.code-line.added').length)"),"10"));
+    check("full-cell copy controls use only SVG icons",!strcmp(eval(lab,"String(document.querySelectorAll('.copy-cell svg').length)"),"3"));
+    overlay_back();pump(150);
+    check("native Back returns notebook to library",!strcmp(eval(lab,"String(!document.getElementById('library').hidden)"),"true"));
+    overlay_back();pump(400);check("native Back from library returns Home",!strcmp(overlay_get_current_app(),"home"));
+    chat_uri=webkit_web_view_get_uri(chat_view_get_chatgpt_view());
+    check("Python Lab never loaded ChatGPT",!chat_uri||!strcmp(chat_uri,"about:blank"));
     GtkWidget *recovery=find_class(overlay_get_window_widget(),"recovery-word");
     int ex=0,ey=0,rx=0,ry=0;
     gdk_window_get_origin(gtk_widget_get_window(overlay_get_window_widget()),&ex,&ey);

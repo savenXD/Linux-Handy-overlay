@@ -25,7 +25,7 @@ if (-not (Test-Path $ReleaseBin)) {
 }
 
 $UiSrc = Join-Path $ReleaseBin "ui"
-foreach ($name in @('cronq.exe', 'cronqw.exe', 'WebView2Loader.dll', 'ui\index.html', 'ui\cronq.css', 'ui\cronq.js')) {
+foreach ($name in @('cronq.exe', 'cronqw.exe', 'WebView2Loader.dll', 'ui\index.html', 'ui\cronq.css', 'ui\cronq.js', 'ui\lab.html', 'ui\lm.css', 'ui\lm.js', 'lm-runtime\llama-server.exe', 'lm-runtime\LICENSE-llama.cpp')) {
     if (-not (Test-Path (Join-Path $ReleaseBin $name) -PathType Leaf)) { throw "Missing build payload: $name" }
 }
 
@@ -37,6 +37,7 @@ foreach ($name in @('cronq.exe', 'cronqw.exe', 'WebView2Loader.dll')) {
     Copy-Item (Join-Path $ReleaseBin $name) -Destination $StagingDir -Force
 }
 Copy-Item -Path $UiSrc -Destination (Join-Path $StagingDir 'ui') -Recurse -Force
+Copy-Item -Path (Join-Path $ReleaseBin 'lm-runtime') -Destination (Join-Path $StagingDir 'lm-runtime') -Recurse -Force
 if (Test-Path $DistDir) { Remove-Item -Recurse -Force $DistDir }
 Move-Item -Path $StagingDir -Destination $DistDir
 Write-Host "Distribution staged successfully at: $DistDir"

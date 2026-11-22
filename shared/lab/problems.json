@@ -1,0 +1,168 @@
+[
+  {
+    "id": "Category01_Problem01",
+    "title": "Grid-World Q-Learning",
+    "tags": [
+      "Q-learning",
+      "Grid navigation"
+    ]
+  },
+  {
+    "id": "Category01_Problem02",
+    "title": "Campus Delivery Robot",
+    "tags": [
+      "Q-learning",
+      "Obstacle avoidance"
+    ]
+  },
+  {
+    "id": "Category02_Problem01",
+    "title": "Battery-Aware Navigation",
+    "tags": [
+      "Q-learning",
+      "Energy cost"
+    ],
+    "note": "Scaffold repair: Cell 5 is a standalone function attached to QLearningAgent; the supplied separate cell had an invalid class-method indent."
+  },
+  {
+    "id": "Category02_Problem02",
+    "title": "Priority Package Delivery",
+    "tags": [
+      "Q-learning",
+      "Delivery"
+    ],
+    "note": "Scaffold repair: Cell 5 is a standalone function attached to QLearningAgent; the supplied separate cell had an invalid class-method indent."
+  },
+  {
+    "id": "Category03_Problem01",
+    "title": "Reflex Cleaning Robot",
+    "tags": [
+      "Reflex agent",
+      "Cleaning"
+    ]
+  },
+  {
+    "id": "Category03_Problem02",
+    "title": "Battery-Aware Cleaner",
+    "tags": [
+      "Reflex agent",
+      "Battery"
+    ],
+    "note": "The requested reflex rule recharges at battery ≤20. In the supplied engine recharge works only at the dock, so this policy can wait away from the dock. Both requested battery-history recordings are retained."
+  },
+  {
+    "id": "Category04_Problem01",
+    "title": "Delivery Drone Navigation",
+    "tags": [
+      "Q-learning",
+      "Grid navigation"
+    ]
+  },
+  {
+    "id": "Category05_Problem01",
+    "title": "Flappy Bird Gap Aligner",
+    "tags": [
+      "Q-learning",
+      "Flight control"
+    ]
+  },
+  {
+    "id": "Category06_Problem01",
+    "title": "Ride-Hailing Strategy Game",
+    "tags": [
+      "Game theory",
+      "Dominance"
+    ]
+  },
+  {
+    "id": "Category07_Problem01",
+    "title": "Cooperative Box Pushing",
+    "tags": [
+      "Multi-agent",
+      "Task allocation"
+    ],
+    "note": "The supplied driver chooses both actions independently from the same state, so duplicate assignments remain possible. The policy excludes completed tasks and randomizes tied best actions; guaranteed distinct simultaneous assignments would require a reservation/communication change to the locked driver."
+  },
+  {
+    "id": "Category08_Problem01",
+    "title": "Grid Pursuit & Evasion",
+    "tags": [
+      "Q-learning",
+      "Competitive agents"
+    ]
+  },
+  {
+    "id": "Category08_Problem02",
+    "title": "Corner Containment Pursuit",
+    "tags": [
+      "Q-learning",
+      "Competitive agents"
+    ]
+  },
+  {
+    "id": "Category09_Problem01",
+    "title": "Queue-Based Traffic Signals",
+    "tags": [
+      "Reflex agent",
+      "Traffic"
+    ]
+  },
+  {
+    "id": "Category09_Problem02",
+    "title": "Longest-Wait Traffic Signals",
+    "tags": [
+      "Reflex agent",
+      "Traffic"
+    ]
+  },
+  {
+    "id": "Category10_Problem01",
+    "title": "Emergency Drone Contracts",
+    "tags": [
+      "Contract net",
+      "Utility agent"
+    ],
+    "note": "Deadline slack in the stated utility is interpreted as deadline − ETA, in the same time units as ETA."
+  },
+  {
+    "id": "Category10_Problem02",
+    "title": "Hospital Oxygen Contracts",
+    "tags": [
+      "Contract net",
+      "Utility agent"
+    ]
+  },
+  {
+    "id": "Category11_Problem01",
+    "title": "Icy Warehouse Retrieval",
+    "tags": [
+      "Q-learning",
+      "Stochastic MDP"
+    ]
+  },
+  {
+    "id": "Category11_Problem02",
+    "title": "Rain-Slick Campus Courier",
+    "tags": [
+      "Q-learning",
+      "Stochastic MDP"
+    ]
+  },
+  {
+    "id": "Category12_Problem01",
+    "title": "Time-of-Use Home Battery",
+    "tags": [
+      "Q-learning",
+      "Energy scheduling"
+    ]
+  },
+  {
+    "id": "Category12_Problem02",
+    "title": "Solar Home Battery",
+    "tags": [
+      "Q-learning",
+      "Energy scheduling"
+    ],
+    "note": "Source limitation: the supplied “Solar Home” environment has no solar generation profile or solar accounting; it currently models grid charging only. The solution follows that supplied engine without changing locked cells."
+  }
+]

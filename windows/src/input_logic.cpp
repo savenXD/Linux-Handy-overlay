@@ -9,7 +9,7 @@ Route Router::Key(unsigned vk, bool down, const Context& c) {
     const bool passedThrough = kind == Held::Pass;
     if (down && kind != Held::None && passedThrough && !c.osHeld) kind = Held::None;
     // A stale hotkey typed without its modifiers is a new press. Other held keys
-    // keep their original recipient through key-up, even if Shift+M changes the target.
+    // keep their original recipient through key-up, even if Alt+M changes the target.
     if (down && kind == Held::Hotkey && !c.hotkey) kind = Held::None;
     const bool repeat = down && kind != Held::None;
     if (down && !repeat) {

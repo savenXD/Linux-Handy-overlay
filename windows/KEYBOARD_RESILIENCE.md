@@ -2,29 +2,28 @@
 
 ## Current bindings
 
-Windows shortcuts use **Shift** instead of Alt. Former Alt+Shift shortcuts use
-**Ctrl+Shift**. The configured letters remain unchanged, so existing configs
+Windows shortcuts use **Alt**, matching Linux; secondary shortcuts use
+**Alt+Shift**. The configured letters remain unchanged, so existing configs
 migrate automatically:
 
 | Chord | Action |
 | --- | --- |
-| Shift+X | Show/hide |
-| Shift+M | Normal app / overlay typing |
-| Shift+G | Ghost mode |
-| Shift+A / Shift+S | Opacity |
-| Shift+F / Shift+D | Fullscreen / default size |
-| Shift+P / Shift+O | Snap / experimental monitor capture |
-| Ctrl+Shift+O | Experimental foreground-window capture |
-| Shift+C / Shift+T | Camouflage / tone |
-| Shift+Left / Shift+Right | Dock |
-| Ctrl+Shift+C / Ctrl+Shift+V | God-copy / God-paste |
-| Shift+K / Shift+K+X | Lock / unlock |
-| Ctrl+Shift+K | Destructive uninstall confirmation |
+| Alt+X | Show/hide |
+| Alt+M | Normal app / overlay typing |
+| Alt+G | Ghost mode |
+| Alt+A / Alt+S | Opacity |
+| Alt+F / Alt+D | Fullscreen / default size |
+| Alt+P / Alt+O | Snap / experimental monitor capture |
+| Alt+Shift+O | Experimental foreground-window capture |
+| Alt+C / Alt+T | Camouflage / tone |
+| Alt+Left / Alt+Right | Dock |
+| Ctrl+Alt+C / Ctrl+Alt+V | God-copy / God-paste |
+| Alt+K / Alt+K+X | Lock / unlock |
+| Alt+Shift+K | Destructive uninstall confirmation |
 
-These letter combinations are reserved shortcuts when eligible. In particular,
-Shift+X toggles visibility instead of typing a capital X. No Cronq shortcut now
-requires Alt; real Alt input, AltGr and Windows' own Alt combinations retain their
-normal meanings. Linux keeps its existing bindings.
+Alt combinations are reserved shortcuts when eligible. Shift+letter combinations
+remain available for ordinary capital typing, and AltGr does not trigger
+God-copy/paste. Linux keeps its existing Alt bindings.
 
 ## Failure analysis
 
@@ -35,7 +34,7 @@ shortcuts and non-activating typing used one low-level keyboard hook.
 
 Windows can silently remove a timed-out hook. Another hook can consume keys or
 omit CallNextHookEx, preventing later hooks from seeing them. Our adversarial
-fixture reproduced a further bug: a downstream hook could consume Shift after
+fixture reproduced a further bug: a downstream hook could consume Alt after
 Cronq observed it, leaving Windows' asynchronous state at “up”. Stale-state
 cleanup then discarded the observed modifier. Observed modifier presses now
 remain valid until release or a continuity boundary such as foreground change,
@@ -60,7 +59,7 @@ and enabled again; hook recovery does not silently switch back to exclusive.
 
 `cronq --mode shared` explicitly selects shared typing. `--mode overlay` selects
 exclusive when the hook is available and shared when only raw input is available.
-Shift+M/the typing control turns either overlay route off. Hiding retains typing;
+Alt+M/the typing control turns either overlay route off. Hiding retains typing;
 outside clicks, lock, ghost mode, reset and sleep release it. Hidden/locked overlays
 cannot begin a new typing session. Ctrl+A/C/X/V pass through to both apps in shared
 mode while the overlay receives the chord; exclusive mode retains clipboard shielding.
@@ -70,7 +69,7 @@ Hook and raw observations are correlated by virtual key, transition and system
 event timestamp (with 8 ms tolerance). Each source observation is paired once;
 repeats and rapid identical presses retain separate receipts. The 4096-entry
 history expires after 2.5 seconds. Shortcut actions are also correlated with the
-OS fallback so one Shift+X cannot toggle twice. This is bounded event correlation,
+OS fallback so one Alt+X cannot toggle twice. This is bounded event correlation,
 not a guarantee against arbitrary event loss, timestamp corruption, queue stalls
 or extremely large synthetic input bursts. No typed content is logged.
 
@@ -86,10 +85,10 @@ Sources: [raw input](https://learn.microsoft.com/en-us/windows/win32/inputdev/ab
 
 ## Show/hide and recovery
 
-Shift+X has three keyboard paths: the low-level hook, a UI-owned Windows-registered
+Alt+X has three keyboard paths: the low-level hook, a UI-owned Windows-registered
 MOD_SHIFT | MOD_NOREPEAT hotkey, and raw-input chord recognition.
 Raw shortcut recognition works while hidden and does not depend on Windows'
-asynchronous Shift state. Registration conflicts do not disable the raw path.
+asynchronous Alt state. Registration conflicts do not disable the raw path.
 The temporary lock is enforced on every path, including raw unlock recognition.
 
 A notification-area icon adds mouse recovery: left-click shows/hides, right-click
@@ -142,7 +141,7 @@ the hook thread stalls. Browser text ultimately needs a responsive UI/controller
 Validation on 2026-11-22: the WebView2-enabled x64 cross-build passed. Under Wine
 on an isolated Xephyr desktop, all 24 CTest checks, all 22 adversarial keyboard
 assertions and all 33 general runtime assertions passed. The latter includes
-Shift+M releasing hidden typing. Three additional integration fixtures pass: seven
+Alt+M releasing hidden typing. Three additional integration fixtures pass: seven
 IPC/action ownership checks, seventeen worker/input failure checks and ten disposable-child
 regression checks for window state, private messages and stalled clients. Actual WebView2 text entry was not executed in
 Wine because that runtime was unavailable; the native browser fixture compiles.
@@ -150,7 +149,7 @@ Wine because that runtime was unavailable; the native browser fixture compiles.
 The x64 llvm-mingw build enables WebView2. CTest includes the event correlation,
 shared routing, repair budget, modifier and lock tests. The interactive
 keyboard_runtime_test.exe requires an isolated unlocked daemon with default
-Shift+X and raw input support. It installs temporary skipping/consuming hooks and
+Alt+X and raw input support. It installs temporary skipping/consuming hooks and
 checks first-key fallback, shared input in the external editor, repeats, burst
 correlation, hidden show/hide, recovery and lock-aware mouse notifications.
 It never sends the destructive confirmation chord.

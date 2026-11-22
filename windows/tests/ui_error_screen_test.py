@@ -15,6 +15,7 @@ PALETTES = [
 with tempfile.TemporaryDirectory(prefix='cronq-ui-') as work, sync_playwright() as p:
     for src in (ROOT/'ui').iterdir():
         if src.is_file(): shutil.copy2(src,Path(work)/src.name)
+    shutil.copy2(ROOT.parent/'shared/lab/index.html',Path(work)/'lab.html')
     shutil.copy2(ROOT/'tests/ui_preview_host.js',Path(work)/'ui_preview_host.js')
     html=Path(work)/'index.html'
     html.write_text(html.read_text().replace('<script src="cronq.js" defer>', '<script src="ui_preview_host.js" defer></script><script src="cronq.js" defer>'))
@@ -27,7 +28,10 @@ with tempfile.TemporaryDirectory(prefix='cronq-ui-') as work, sync_playwright() 
     assert page.locator('.bottom-nav button').all_text_contents()==['Previous','Overview','Reload','Report']
     assert page.locator('.bottom-nav button > span:visible,.bottom-nav button > svg:visible').count()==0
     assert page.locator('.bottom-nav button').evaluate_all("buttons=>buttons.every(b=>b.getAttribute('aria-label')&&getComputedStyle(b,'::after').width==='2px'&&b.getBoundingClientRect().width>=40)")
-    assert page.locator('.status-bar button').count()==3  # two LEDs + invisible drag surface
+    assert page.locator('.status-bar,header').count()==0
+    assert page.locator('.card-footer .card-status button').count()==2
+    assert page.locator('.card-footer #handle').count()==1
+    assert page.locator('#viewport').bounding_box()['y'] <= 1
     page.locator('#recovery').click()
     assert page.locator('#home').is_visible()
     page.locator('#recovery').dblclick()

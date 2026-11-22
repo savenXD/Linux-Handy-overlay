@@ -14,6 +14,8 @@
 #include "keyboard_health.h"
 #include "keyboard_stream.h"
 #include "lock_logic.h"
+#include "lm_hotkey_logic.h"
+#include "lm.h"
 #include "overlay.h"
 #include "snap.h"
 #include "theme.h"
@@ -86,6 +88,7 @@ volatile LONG g_enqueueFailures = 0;
 volatile LONG g_vk[kCount] = {};
 
 input_logic::Router g_router;
+lm_hotkey_logic::State g_lmPrefix;
 volatile LONG g_installed = 0;
 volatile LONG g_stopping = 0;
 bool g_physicalDown[256] = {};
@@ -101,7 +104,7 @@ volatile LONG g_rectBottom = 0;
 
 volatile LONG g_typingTarget = 0;   // 0 = None, 1 = Overlay
 volatile LONG g_shieldEnabled = 0;  // 1 = on
-volatile LONG g_locked = 0;         // 1 = Shift+K lock: every hotkey except the unlock chord is off
+volatile LONG g_locked = 0;         // 1 = Alt+K lock: every hotkey except the unlock chord is off
 volatile LONG g_killPending = 0;    // 1 = kill confirmation is armed
 volatile LONG g_overlayVisible = 0; // 1 = overlay on screen; layout shortcuts only work then
 
@@ -139,44 +142,46 @@ int64_t DedupeUs(Id id) {
 
 const char* Describe(Id id) {
     switch (id) {
+        case Id::LmStart: return "Alt+A+S -> Start local model";
+        case Id::LmStop: return "Alt+A+K -> Stop local model";
         case Id::Toggle:
-            return "Shift+Toggle -> Toggling overlay";
+            return "Alt+Toggle -> Toggling overlay";
         case Id::Ghost:
-            return "Shift+Ghost -> Toggling ghost mode";
+            return "Alt+Ghost -> Toggling ghost mode";
         case Id::OpacityDec:
-            return "Shift+A -> Decreasing opacity";
+            return "Alt+A -> Decreasing opacity";
         case Id::OpacityInc:
-            return "Shift+S -> Increasing opacity";
+            return "Alt+S -> Increasing opacity";
         case Id::Fullscreen:
-            return "Shift+F -> Fullscreen mode";
+            return "Alt+F -> Fullscreen mode";
         case Id::DefaultSize:
-            return "Shift+D -> Default size";
+            return "Alt+D -> Default size";
         case Id::Snap:
-            return "Shift+Snap -> Taking snap";
+            return "Alt+Snap -> Taking snap";
         case Id::SnapWgc:
-            return "Shift+O -> Taking experimental WGC snap";
+            return "Alt+O -> Taking experimental WGC snap";
         case Id::SnapWgcWindow:
-            return "Ctrl+Shift+O -> Taking experimental WGC window snap";
+            return "Alt+Shift+O -> Taking experimental WGC window snap";
         case Id::Mode:
-            return "Shift+Mode -> Toggle typing target";
+            return "Alt+Mode -> Toggle typing target";
         case Id::GodCopy:
-            return "Ctrl+Shift+C -> Read selected text";
+            return "Ctrl+Alt+C -> Read selected text";
         case Id::GodPaste:
-            return "Ctrl+Shift+V -> Send retained text";
+            return "Ctrl+Alt+V -> Send retained text";
         case Id::Camouflage:
-            return "Shift+C -> Toggle camouflage";
+            return "Alt+C -> Toggle camouflage";
         case Id::Tone:
-            return "Shift+T -> Toggle Light/Dark";
+            return "Alt+T -> Toggle Light/Dark";
         case Id::DockLeft:
-            return "Shift+Left -> Bottom-left corner";
+            return "Alt+Left -> Bottom-left corner";
         case Id::DockRight:
-            return "Shift+Right -> Bottom-right corner";
+            return "Alt+Right -> Bottom-right corner";
         case Id::Lock:
-            return "Shift+K -> Locked (hidden, hotkeys disabled)";
+            return "Alt+K -> Locked (hidden, hotkeys disabled)";
         case Id::Unlock:
-            return "Shift+K+X -> Unlocked";
+            return "Alt+K+X -> Unlocked";
         case Id::KillPrompt:
-            return "Ctrl+Shift+K -> Kill confirmation";
+            return "Alt+Shift+K -> Kill confirmation";
         case Id::KillConfirm:
             return "Enter -> Kill confirmed";
         case Id::KillCancel:
@@ -240,7 +245,7 @@ void CheckForeground() {
 }
 
 // Shortcuts that only change the overlay's window. While it is hidden they are not Cronq's, so
-// the key reaches the focused application (Shift+Left stays "Back" in browsers, and so on).
+// the key reaches the focused application (Alt+Left stays "Back" in browsers, and so on).
 bool IsLayoutHotkey(Id id) {
     switch (id) {
         case Id::Ghost: case Id::OpacityDec: case Id::OpacityInc: case Id::Fullscreen:
@@ -262,6 +267,7 @@ void ResyncKeyState() {
     }
     g_physicalDown[VK_MENU] = g_physicalDown[VK_SHIFT] = g_physicalDown[VK_CONTROL] = false;
     g_router.Reset();
+    g_lmPrefix.Reset();
 }
 
 bool IsStale(DWORD time) {
@@ -325,7 +331,7 @@ bool ProcessKey(const KBDLLHOOKSTRUCT *kb, bool down, bool raw, keyboard_stream:
             g_physicalDown, g_swallowedDown, vk, [](unsigned k) { return Down(static_cast<int>(k)); }, g_observedDown);
     const bool wasDown = keys[vk] && (raw || osHeld || g_swallowedDown[vk] || g_observedDown[vk]);
     const bool modifier = (vk >= VK_LSHIFT && vk <= VK_RMENU) || vk == VK_LWIN || vk == VK_RWIN;
-    const bool chordKey = modifier || vk == 'K' || vk == 'X';
+    const bool chordKey = modifier || vk == 'K' || vk == 'X' || vk == 'A' || vk == 'S';
     // Even a duplicate release must update the raw source's repeat state. Only
     // the merged chord state skips duplicates; otherwise a prior raw-only X
     // whose release arrived through the hook would appear held indefinitely.
@@ -343,10 +349,10 @@ bool ProcessKey(const KBDLLHOOKSTRUCT *kb, bool down, bool raw, keyboard_stream:
     if (!receipt.duplicate && down && !wasDown && vk == VK_NUMLOCK)
         InterlockedXor(&g_numLock, 1);
     const unsigned mods = Modifiers(g_physicalDown);
-    const bool godChord = mods == 10; // Ctrl+Shift, never AltGr.
+    const bool godChord = mods == 3 && !g_physicalDown[VK_RMENU]; // Ctrl+Left Alt, never AltGr.
     Id id = godChord && vk == 'C'   ? Id::GodCopy
             : godChord && vk == 'V' ? Id::GodPaste
-            : vk == 'O'             ? (mods == 10 ? Id::SnapWgcWindow : Id::SnapWgc)
+            : vk == 'O'             ? (mods == 9 ? Id::SnapWgcWindow : Id::SnapWgc)
             : vk == 'C'             ? Id::Camouflage
             : vk == 'T'             ? Id::Tone
             : vk == VK_LEFT         ? Id::DockLeft
@@ -356,12 +362,22 @@ bool ProcessKey(const KBDLLHOOKSTRUCT *kb, bool down, bool raw, keyboard_stream:
     if (IsLayoutHotkey(id) && !InterlockedCompareExchange(&g_overlayVisible, 0, 0) &&
         !(id == Id::Mode && InterlockedCompareExchange(&g_typingTarget, 0, 0)))
         id = Id::None;
-    context.hotkey = id != Id::None && mods == 8;
+    context.hotkey = id != Id::None && mods == 1;
     if (id == Id::SnapWgcWindow)
-        context.hotkey = mods == 10; // Ctrl+Shift only; never Alt/Win
+        context.hotkey = mods == 9; // Alt+Shift only; never Ctrl/Win
     if (id == Id::GodCopy || id == Id::GodPaste)
         context.hotkey = godChord;
     const bool locked = InterlockedCompareExchange(&g_locked, 0, 0) != 0;
+    const bool modelEnabled = !locked && !InterlockedCompareExchange(&g_killPending, 0, 0);
+    const bool modelOwns = lm_hotkey_logic::Owns(vk, mods, g_physicalDown['A'], modelEnabled);
+    const auto model = receipt.duplicate ? lm_hotkey_logic::Result{} :
+        g_lmPrefix.Key(vk, down, wasDown, mods, g_physicalDown['A'], modelEnabled,
+                      id == Id::OpacityDec && InterlockedCompareExchange(&g_overlayVisible, 0, 0));
+    if (modelOwns || model.owns) {
+        context.hotkey = true;
+        id = model.action == lm_hotkey_logic::Action::Start ? Id::LmStart :
+             model.action == lm_hotkey_logic::Action::Stop ? Id::LmStop : Id::None;
+    }
     if (locked) {
         context.hotkey = false; // locked: every normal hotkey is off
         id = Id::None;          // Swallowed chord keys must never dispatch their normal
@@ -371,7 +387,7 @@ bool ProcessKey(const KBDLLHOOKSTRUCT *kb, bool down, bool raw, keyboard_stream:
     lockState.locked = locked;
     lockState.killPending = InterlockedCompareExchange(&g_killPending, 0, 0) != 0;
     const lock_logic::Action lockAction =
-        g_stream.ActionHandled(receipt)
+        (g_stream.ActionHandled(receipt) || modelOwns || model.owns)
             ? lock_logic::Action::None
             : lock_logic::Evaluate(vk, down, wasDown, mods, g_physicalDown['K'], g_physicalDown['X'], lockState);
     if (lockAction != lock_logic::Action::None) {
@@ -405,9 +421,9 @@ bool ProcessKey(const KBDLLHOOKSTRUCT *kb, bool down, bool raw, keyboard_stream:
         }
         // swallow the key (and its release) so no other app sees it
         context.hotkey = lockAction != lock_logic::Action::KillAbort;
-    } else if (locked && mods == 8 && (vk == 'K' || vk == 'X')) {
+    } else if (locked && mods == 1 && (vk == 'K' || vk == 'X')) {
         // Locked: swallow the chord keys (no action, id stays None) so the focused
-        // app never sees Shift+K / Shift+X.
+        // app never sees Alt+K / Alt+X.
         context.hotkey = true;
     }
     context.target = session == input_delivery::Generation() && !IsLocked() &&
@@ -421,6 +437,10 @@ bool ProcessKey(const KBDLLHOOKSTRUCT *kb, bool down, bool raw, keyboard_stream:
         route.hotkey = context.hotkey && down && !wasDown;
     if (g_stream.ActionHandled(receipt))
         route.hotkey = false;
+    if (model.action == lm_hotkey_logic::Action::Opacity && !g_stream.ActionHandled(receipt)) {
+        g_stream.HandleAction(receipt);
+        Dispatch(Id::OpacityDec);
+    }
     // Escape must dismiss even if its original press belonged to another
     // recipient (for example, held before the confirmation appeared). The router
     // intentionally preserves that press's ownership, so it may not classify a
@@ -549,9 +569,10 @@ LRESULT CALLBACK LowLevelKeyboardProc(int code, WPARAM wp, LPARAM lp) {
             merged[k] = (sample & 1) != 0;
     }
     const auto mods = Modifiers(merged);
-    Id id = mods == 10 && vk == 'C'   ? Id::GodCopy
-            : mods == 10 && vk == 'V' ? Id::GodPaste
-            : vk == 'O'               ? (mods == 10 ? Id::SnapWgcWindow : Id::SnapWgc)
+    const bool godChord = mods == 3 && !merged[VK_RMENU];
+    Id id = godChord && vk == 'C'   ? Id::GodCopy
+            : godChord && vk == 'V' ? Id::GodPaste
+            : vk == 'O'               ? (mods == 9 ? Id::SnapWgcWindow : Id::SnapWgc)
             : vk == 'C'               ? Id::Camouflage
             : vk == 'T'               ? Id::Tone
             : vk == VK_LEFT           ? Id::DockLeft
@@ -562,13 +583,16 @@ LRESULT CALLBACK LowLevelKeyboardProc(int code, WPARAM wp, LPARAM lp) {
         id = Id::None;
     input_logic::Context context;
     context.hotkey =
-        id != Id::None && mods == (id == Id::GodCopy || id == Id::GodPaste || id == Id::SnapWgcWindow ? 10u : 8u);
+        id != Id::None && (id == Id::GodCopy || id == Id::GodPaste ? godChord :
+                          mods == (id == Id::SnapWgcWindow ? 9u : 1u));
     lock_logic::State lock;
     lock.locked = IsLocked();
     lock.killPending = InterlockedCompareExchange(&g_killPending, 0, 0) != 0;
-    const auto action = lock_logic::Evaluate(vk, down, wasDown, mods, merged['K'], merged['X'], lock);
+    const bool modelOwns = lm_hotkey_logic::Owns(vk, mods, merged['A'], !lock.locked && !lock.killPending);
+    const auto action = modelOwns ? lock_logic::Action::None : lock_logic::Evaluate(vk, down, wasDown, mods, merged['K'], merged['X'], lock);
+    if(modelOwns)context.hotkey=true;
     if (lock.locked)
-        context.hotkey = mods == 8 && (vk == 'K' || vk == 'X');
+        context.hotkey = mods == 1 && (vk == 'K' || vk == 'X');
     if (action != lock_logic::Action::None)
         context.hotkey = action != lock_logic::Action::KillAbort;
     context.target = !lock.locked && InterlockedCompareExchange(&g_typingTarget, 0, 0) != 0;
@@ -632,7 +656,7 @@ void RegisterFallback() {
     if (g_fallbackRegistered && vk == static_cast<DWORD>(InterlockedCompareExchange(&g_fallbackVk, 0, 0))) return;
     if (g_fallbackRegistered) UnregisterHotKey(g_target, kFallbackToggleId);
     InterlockedExchange(&g_fallbackVk, static_cast<LONG>(vk));
-    g_fallbackRegistered = vk && RegisterHotKey(g_target, kFallbackToggleId, MOD_SHIFT | MOD_NOREPEAT, vk);
+    g_fallbackRegistered = vk && RegisterHotKey(g_target, kFallbackToggleId, MOD_ALT | MOD_NOREPEAT, vk);
     InterlockedExchange(&g_fallbackAvailable, g_fallbackRegistered ? 1 : 0);
     if (!g_fallbackRegistered)
         LogErr("HOTKEY", "OS show/hide fallback unavailable (key=%lu, error=%lu); hook and mouse recovery remain available.",
@@ -957,7 +981,7 @@ bool IsToggleFallbackAvailable() { return InterlockedCompareExchange(&g_fallback
 
 void OnFallbackHotkey(WPARAM id, LPARAM chord) {
     const DWORD vk = static_cast<DWORD>(HIWORD(chord));
-    if (id != kFallbackToggleId || LOWORD(chord) != MOD_SHIFT ||
+    if (id != kFallbackToggleId || LOWORD(chord) != MOD_ALT ||
         vk != static_cast<DWORD>(InterlockedCompareExchange(&g_fallbackVk, 0, 0)) || IsLocked())
         return;
     if (g_pendingFallbackCount < g_pendingFallback.size())
@@ -1021,8 +1045,8 @@ void ReloadKeys() {
         RegisterFallback(); // ReloadKeys is called on the UI thread
 
     Log("HOTKEY",
-        "Hotkeys: Shift+%c toggle, Shift+%c ghost, Shift+A/S opacity, Shift+F fullscreen, Shift+D default size, "
-        "Shift+%c snap, Shift+O WGC monitor, Ctrl+Shift+O WGC window, Shift+%c mode; Ctrl+Shift+C/V selected-text "
+        "Hotkeys: Alt+%c toggle, Alt+%c ghost, Alt+A/S opacity, Alt+F fullscreen, Alt+D default size, "
+        "Alt+%c snap, Alt+O WGC monitor, Alt+Shift+O WGC window, Alt+%c mode; Ctrl+Alt+C/V selected-text "
         "copy/paste.",
         (char)toupper(cfg.toggleKey), (char)toupper(cfg.ghostKey), (char)toupper(cfg.snapKey),
         (char)toupper(cfg.modeKey));
@@ -1128,7 +1152,7 @@ void Dispatch(Id id, HWND source) {
     if (id <= Id::None || id >= Id::Count)
         return;
     // A normal shortcut may already be queued when the hook enters the locked state.
-    if (IsLocked() && id >= Id::Toggle && id <= Id::GodPaste)
+    if (IsLocked() && id >= Id::Toggle && id <= Id::LmStop)
         return;
     if (IsLayoutHotkey(id) && !overlay::IsVisible() &&
         !(id == Id::Mode && input::GetTypingTarget() == input::TypingTarget::Overlay))
@@ -1143,6 +1167,12 @@ void Dispatch(Id id, HWND source) {
     Log("HOTKEY", "%s", Describe(id));
 
     switch (id) {
+        case Id::LmStart:
+            lm::StartSelected();
+            break;
+        case Id::LmStop:
+            lm::Stop();
+            break;
         case Id::Toggle:
             overlay::Toggle();
             break;

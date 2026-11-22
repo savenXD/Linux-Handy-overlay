@@ -29,7 +29,7 @@ constexpr unsigned kTrackedKeys[] = {0xA4, 0xA5, 0x12,   // LMENU RMENU MENU
                                      0xA2, 0xA3, 0x11,   // LCONTROL RCONTROL CONTROL
                                      0xA0, 0xA1, 0x10,   // LSHIFT RSHIFT SHIFT
                                      0x5B, 0x5C,         // LWIN RWIN
-                                     'K', 'X'};
+                                     'K', 'X', 'A', 'S'};
 
 // Clears tracked keys the hook believes are down but Windows reports as up. Keys whose press
 // the hook swallowed are skipped: Windows never saw them go down, so it cannot confirm them.

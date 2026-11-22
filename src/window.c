@@ -1,6 +1,7 @@
 #include "window.h"
 #include "hotkey.h"
 #include "chat_view.h"
+#include "lab_view.h"
 #include "config.h"
 #include "input.h"
 #include "raise.h"
@@ -124,7 +125,6 @@ static GtkCssProvider *s_css_provider = NULL;
 static GtkWidget *s_error_icon = NULL;
 static GtkWidget *s_error_code = NULL;
 static GtkWidget *s_status_bar = NULL;
-static GtkWidget *s_status_pills = NULL;
 static GtkWidget *s_bottom_nav = NULL;
 
 static gboolean s_capture_hidden = FALSE;
@@ -203,13 +203,12 @@ static const char *s_phone_css =
     "}"
     /* ---- shell ---- */
     ".phone-root { background-color: #000000; border: 1px solid #2a2a2a; border-radius: 22px; padding: 0; }"
-    ".status-bar { padding: 7px 12px; background-color: #000000; border-bottom: 1px solid #1a1a1a; border-radius: 21px 21px 0 0; }"
     /* ---- status balls: colour only, meaning is in the tooltip ---- */
     ".nav-pill { background: transparent; border: none; border-radius: 999px; padding: 6px 5px; }"
     ".nav-pill-dot { min-width: 9px; min-height: 9px; border-radius: 999px; background-color: #737373; }"
     ".nav-pill.pill-normal .nav-pill-dot, .nav-pill.pill-solid .nav-pill-dot { background-color: #737373; }"
     ".nav-pill.pill-overlay .nav-pill-dot { background-color: #22c55e; box-shadow: 0 0 5px #22c55e, 0 0 12px rgba(34,197,94,0.65); }"
-    ".nav-pill.pill-ghost .nav-pill-dot { background-color: #a855f7; }"
+    ".nav-pill.pill-ghost .nav-pill-dot { background-color: #a855f7; box-shadow: 0 0 5px rgba(168,85,247,0.7); }"
     ".nav-pill.pill-grab-alert .nav-pill-dot { background-color: #ef4444; }"
     /* ---- window controls ---- */
     ".move-capsule { padding: 4px 8px; border-radius: 6px; background: transparent; }"
@@ -237,7 +236,7 @@ static const char *s_phone_css =
     ".popup-close-btn { background: transparent; border: none; padding: 4px 8px; border-radius: 6px; }"
     ".popup-close-btn:hover { background-color: #ef4444; }"
     ".phone-root { border-radius: 10px; border-color: #2a2a2a; }"
-    ".status-bar { padding: 2px 12px; border-radius: 9px 9px 0 0; border-color: #1a1a1a; }"
+    ".card-status { padding: 0 8px 0 0; background: transparent; border: none; }"
     ".nav-pill { padding: 9px 6px; }"
     ".nav-pill-dot { min-width: 7px; min-height: 7px; }"
     ".move-capsule { padding: 0; } .move-capsule:hover { background: transparent; }"
@@ -626,6 +625,7 @@ static void on_window_size_allocate(GtkWidget *widget, GdkRectangle *allocation,
 static gboolean on_header_button_press(GtkWidget *widget, GdkEventButton *event, gpointer user_data) {
     (void)widget;
     (void)user_data;
+    input_notify_native_click(event);
     if (event->button == 1) {
         if (event->type == GDK_2BUTTON_PRESS) {
             int screen_w = 1920, screen_h = 1080;
@@ -838,6 +838,7 @@ static gboolean on_widget_button_press(GtkWidget *widget, GdkEventButton *event,
 
 void overlay_switch_app(const char *app_name) {
     if (!s_stack || !app_name) return;
+    if(!strcmp(s_current_app,"lab"))input_release_grab();
 
     if (g_ascii_strcasecmp(app_name, "chatgpt") == 0) {
         gtk_stack_set_visible_child_name(GTK_STACK(s_stack), "chatgpt");
@@ -845,6 +846,14 @@ void overlay_switch_app(const char *app_name) {
         chat_view_set_active_view("chatgpt");
         overlay_set_compact_mode(FALSE);
         xutil_log("WINDOW", "Switched view to ChatGPT app.");
+    } else if (g_ascii_strcasecmp(app_name, "lab") == 0) {
+        input_release_grab();
+        chat_view_set_active_view("home");
+        gtk_stack_set_visible_child_name(GTK_STACK(s_stack), "lab");
+        g_strlcpy(s_current_app, "lab", sizeof(s_current_app));
+        overlay_set_compact_mode(FALSE);
+        lab_view_open();
+        xutil_log("WINDOW", "Switched view to offline Python Lab.");
     } else {
         gtk_stack_set_visible_child_name(GTK_STACK(s_stack), "home");
         g_strlcpy(s_current_app, "home", sizeof(s_current_app));
@@ -864,6 +873,7 @@ void overlay_go_home(void) {
 }
 
 void overlay_back(void) {
+    if (!strcmp(s_current_app,"lab")) { lab_view_back(); return; }
     if (!strcmp(s_current_app,"chatgpt") && chat_view_can_go_back()) chat_view_go_back();
     else overlay_go_home();
 }
@@ -950,14 +960,16 @@ static GtkWidget *create_nav_pill(GtkWidget **out_box, GtkWidget **out_dot, GtkW
 }
 
 static gboolean on_mode_pill_clicked(GtkWidget *widget, GdkEventButton *event, gpointer user_data) {
-    (void)widget; (void)event; (void)user_data;
+    (void)widget; (void)user_data;
+    input_notify_native_click(event);
     input_toggle_typing_target();
     overlay_update_status_ui();
     return TRUE;
 }
 
 static gboolean on_ghost_pill_clicked(GtkWidget *widget, GdkEventButton *event, gpointer user_data) {
-    (void)widget; (void)event; (void)user_data;
+    (void)widget; (void)user_data;
+    input_notify_native_click(event);
     if (input_get_ghost_mode() == GHOST_MODE_ON) {
         input_set_ghost_mode(GHOST_MODE_OFF);
         overlay_set_ghost(FALSE);
@@ -975,6 +987,13 @@ static gboolean on_recovery_clicked(GtkWidget *widget, GdkEventButton *event, gp
     if (event->button == 1 && event->type == GDK_2BUTTON_PRESS) {
         overlay_switch_app("chatgpt");
     }
+    return TRUE;
+}
+
+static gboolean on_lab_clicked(GtkWidget *widget, GdkEventButton *event, gpointer user_data) {
+    (void)widget;(void)user_data;
+    input_notify_native_click(event);
+    if(event->button==1 && event->type==GDK_2BUTTON_PRESS)overlay_switch_app("lab");
     return TRUE;
 }
 
@@ -998,7 +1017,18 @@ static GtkWidget *create_home_page(void) {
     gtk_box_pack_start(GTK_BOX(content), s_error_icon, FALSE, FALSE, 0);
     s_error_code = error_label("HTTP ERROR 404", "error-code");
     gtk_box_pack_start(GTK_BOX(content), s_error_code, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(content), error_label("This page isn’t available", "error-title"), FALSE, FALSE, 0);
+    GtkWidget *title=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,0);
+    gtk_widget_set_halign(title,GTK_ALIGN_CENTER);
+    gtk_box_pack_start(GTK_BOX(title),error_label("This ","error-title"),FALSE,FALSE,0);
+    GtkWidget *lab_word=gtk_event_box_new();
+    gtk_event_box_set_visible_window(GTK_EVENT_BOX(lab_word),FALSE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(lab_word),"lab-word");
+    gtk_container_add(GTK_CONTAINER(lab_word),error_label("page","error-title"));
+    atk_object_set_name(gtk_widget_get_accessible(lab_word),"page");
+    g_signal_connect(lab_word,"button-press-event",G_CALLBACK(on_lab_clicked),NULL);
+    gtk_box_pack_start(GTK_BOX(title),lab_word,FALSE,FALSE,0);
+    gtk_box_pack_start(GTK_BOX(title),error_label(" isn’t available","error-title"),FALSE,FALSE,0);
+    gtk_box_pack_start(GTK_BOX(content),title,FALSE,FALSE,0);
     gtk_box_pack_start(GTK_BOX(content), error_label("The address may have changed.", "error-description"), FALSE, FALSE, 0);
     GtkWidget *line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_widget_set_halign(line, GTK_ALIGN_CENTER);
@@ -1121,6 +1151,15 @@ void overlay_execute_clipboard_action(ClipboardAction action) {
                 gtk_editable_cut_clipboard(GTK_EDITABLE(focused));
                 break;
         }
+    } else if (!strcmp(s_current_app,"lab")) {
+        const char *cmd=NULL;
+        switch(action) {
+            case CLIPBOARD_ACTION_SELECT_ALL:cmd="selectAll";break;
+            case CLIPBOARD_ACTION_COPY:cmd="copy";break;
+            case CLIPBOARD_ACTION_PASTE:cmd="paste";break;
+            case CLIPBOARD_ACTION_CUT:cmd="cut";break;
+        }
+        if(cmd)lab_view_clipboard_action(cmd);
     } else {
         if (action == CLIPBOARD_ACTION_PASTE) {
             chat_view_paste();
@@ -1178,27 +1217,10 @@ void overlay_apply_theme(void) {
     if (!s_window) return;
     gboolean camo = theme_is_camo();
     reload_theme_css();
+    lab_view_apply_theme();
     refresh_themed_svgs();
     set_camo_hidden(s_status_bar,FALSE);
-    if (s_status_pills) {
-        gtk_widget_set_hexpand(s_status_pills,camo);
-        gtk_widget_set_halign(s_status_pills,camo?GTK_ALIGN_END:GTK_ALIGN_START);
-    }
-    if (s_status_bar) {
-        GList *items=gtk_container_get_children(GTK_CONTAINER(s_status_bar));
-        for(GList *it=items;it;it=it->next) {
-            GtkWidget *group=it->data;
-            if(GTK_IS_CONTAINER(group)) {
-                GList *children=gtk_container_get_children(GTK_CONTAINER(group));
-                for(GList *ch=children;ch;ch=ch->next) {
-                    GtkWidget *item=ch->data;
-                    if(item!=gtk_widget_get_parent(s_mode_pill_box) && item!=gtk_widget_get_parent(s_ghost_pill_box)) set_camo_hidden(item,camo);
-                }
-                g_list_free(children);
-            }
-        }
-        g_list_free(items);
-    }
+    set_camo_hidden(s_move_handle_eb, camo);
     set_camo_hidden(s_bottom_nav, camo);
     /* Showing chrome after a theme change must keep the failure alert hidden
      * unless keyboard capture actually failed. */
@@ -1281,15 +1303,15 @@ gboolean window_init(gboolean start_visible) {
     gtk_style_context_add_class(gtk_widget_get_style_context(s_root_box), "phone-root");
     gtk_container_add(GTK_CONTAINER(s_window), s_root_box);
 
-    /* --- Top Navigation / Status Bar --- */
+    /* Status controls share the existing footer; no header row is reserved. */
     GtkWidget *status_bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
     s_status_bar = status_bar;
-    gtk_style_context_add_class(gtk_widget_get_style_context(status_bar), "status-bar");
-    gtk_box_pack_start(GTK_BOX(s_root_box), status_bar, FALSE, FALSE, 0);
+    gtk_style_context_add_class(gtk_widget_get_style_context(status_bar), "card-status");
+    gtk_widget_set_valign(status_bar, GTK_ALIGN_CENTER);
+    gtk_widget_set_halign(status_bar, GTK_ALIGN_END);
 
     /* Left: Mode and Ghost Status Pills */
-    GtkWidget *left_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    s_status_pills=left_box;
+    GtkWidget *left_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
     gtk_widget_set_halign(left_box, GTK_ALIGN_START);
 
     GtkWidget *mode_pill_eb = create_nav_pill(&s_mode_pill_box, &s_mode_dot, &s_mode_pill, "Normal typing");
@@ -1311,7 +1333,7 @@ gboolean window_init(gboolean start_visible) {
 
     gtk_box_pack_start(GTK_BOX(status_bar), left_box, FALSE, FALSE, 0);
 
-    /* Center: Move Handle */
+    /* Invisible drag surface occupies the unused upper part of the footer. */
     s_move_handle_eb = gtk_event_box_new();
     gtk_event_box_set_visible_window(GTK_EVENT_BOX(s_move_handle_eb), FALSE);
     gtk_widget_add_events(s_move_handle_eb, GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK | GDK_BUTTON1_MOTION_MASK | GDK_POINTER_MOTION_MASK);
@@ -1319,14 +1341,13 @@ gboolean window_init(gboolean start_visible) {
 
     GtkWidget *move_capsule = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_style_context_add_class(gtk_widget_get_style_context(move_capsule), "move-capsule");
-    gtk_widget_set_size_request(move_capsule, 24, 30);
+    gtk_widget_set_size_request(move_capsule, 24, 12);
     gtk_container_add(GTK_CONTAINER(s_move_handle_eb), move_capsule);
 
     g_signal_connect(s_move_handle_eb, "button-press-event", G_CALLBACK(on_header_button_press), NULL);
     g_signal_connect(s_move_handle_eb, "motion-notify-event", G_CALLBACK(on_header_motion_notify), NULL);
     g_signal_connect(s_move_handle_eb, "button-release-event", G_CALLBACK(on_header_button_release), NULL);
 
-    gtk_box_pack_start(GTK_BOX(status_bar), s_move_handle_eb, TRUE, TRUE, 0);
 
     /* --- Central Viewport: GtkOverlay wrapping GtkStack --- */
     s_overlay = gtk_overlay_new();
@@ -1350,18 +1371,31 @@ gboolean window_init(gboolean start_visible) {
         gtk_stack_add_named(GTK_STACK(s_stack), cg_widget, "chatgpt");
     }
 
+    gtk_stack_add_named(GTK_STACK(s_stack),lab_view_get_widget(),"lab");
+
     /* Default view is HOME SCREEN */
     gtk_stack_set_visible_child_name(GTK_STACK(s_stack), "home");
     g_strlcpy(s_current_app, "home", sizeof(s_current_app));
 
     chat_view_set_popup_callbacks(on_chat_view_popup_created,on_chat_view_popup_closed,NULL);
 
-    /* --- Bottom Navigation Bar --- */
+    /* --- Unified footer: page controls, drag surface and status dots --- */
+    GtkWidget *footer_overlay = gtk_overlay_new();
+    gtk_style_context_add_class(gtk_widget_get_style_context(footer_overlay), "card-footer");
+    gtk_box_pack_start(GTK_BOX(s_root_box), footer_overlay, FALSE, FALSE, 0);
+    GtkWidget *footer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    gtk_container_add(GTK_CONTAINER(footer_overlay), footer);
     GtkWidget *bottom_nav = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     s_bottom_nav = bottom_nav;
     gtk_box_set_homogeneous(GTK_BOX(bottom_nav), TRUE);
     gtk_style_context_add_class(gtk_widget_get_style_context(bottom_nav), "bottom-nav");
-    gtk_box_pack_start(GTK_BOX(s_root_box), bottom_nav, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(footer), bottom_nav, TRUE, TRUE, 0);
+    gtk_box_pack_end(GTK_BOX(footer), status_bar, FALSE, FALSE, 0);
+    gtk_widget_set_halign(s_move_handle_eb, GTK_ALIGN_FILL);
+    gtk_widget_set_valign(s_move_handle_eb, GTK_ALIGN_START);
+    gtk_widget_set_margin_start(s_move_handle_eb, 12);
+    gtk_widget_set_margin_end(s_move_handle_eb, 76);
+    gtk_overlay_add_overlay(GTK_OVERLAY(footer_overlay), s_move_handle_eb);
 
     s_btn_back = gtk_button_new();
     gtk_widget_set_can_focus(s_btn_back, FALSE);

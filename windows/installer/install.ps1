@@ -19,7 +19,7 @@ if (-not (Test-Path (Join-Path $BinDir "cronq.exe"))) {
     exit 1
 }
 
-foreach ($name in @('cronq.exe', 'cronqw.exe', 'WebView2Loader.dll', 'ui\index.html', 'ui\cronq.css', 'ui\cronq.js')) {
+foreach ($name in @('cronq.exe', 'cronqw.exe', 'WebView2Loader.dll', 'ui\index.html', 'ui\cronq.css', 'ui\cronq.js', 'ui\lab.html', 'ui\lm.css', 'ui\lm.js', 'lm-runtime\llama-server.exe')) {
     if (-not (Test-Path (Join-Path $BinDir $name) -PathType Leaf)) { throw "Missing build payload: $name" }
 }
 
@@ -62,6 +62,11 @@ if (Test-Path $UiSrc) {
     if (Test-Path $UiDest) { Remove-Item -Recurse -Force $UiDest }
     Copy-Item -Path $UiSrc -Destination $UiDest -Recurse -Force
 }
+
+# Refresh the bundled model engine (a nested directory must not be copied into itself on upgrade).
+$LmDest = Join-Path $InstallDir 'lm-runtime'
+if (Test-Path $LmDest) { Remove-Item -Recurse -Force $LmDest }
+Copy-Item -Path (Join-Path $BinDir 'lm-runtime') -Destination $LmDest -Recurse -Force
 
 # Create Start Menu shortcut
 $StartMenuDir = [Environment]::GetFolderPath('Programs')

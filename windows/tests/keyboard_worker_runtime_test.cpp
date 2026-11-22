@@ -104,11 +104,11 @@ int main() {
     input::SetTypingTarget(input::TypingTarget::Overlay);
     // This isolates the OS-to-UI routing from Windows' hook timeout: a real
     // registered WM_HOTKEY has exactly this payload.
-    PostMessageW(overlay::Hwnd(), WM_HOTKEY, 1, MAKELPARAM(MOD_SHIFT, 'X'));
+    PostMessageW(overlay::Hwnd(), WM_HOTKEY, 1, MAKELPARAM(MOD_ALT, 'X'));
     Pump(250);
     check("UI fallback hides while worker is stalled", !overlay::IsVisible());
     Pump(250);
-    PostMessageW(overlay::Hwnd(), WM_HOTKEY, 1, MAKELPARAM(MOD_SHIFT, 'X'));
+    PostMessageW(overlay::Hwnd(), WM_HOTKEY, 1, MAKELPARAM(MOD_ALT, 'X'));
     Pump(250);
     check("UI fallback shows while worker is stalled", overlay::IsVisible());
     // Queue the old OS fallback timestamp behind the suspended worker. It must

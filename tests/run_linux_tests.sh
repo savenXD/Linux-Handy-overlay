@@ -15,6 +15,7 @@ for i in {1..40};do [ -s "$work/display" ]&&break;sleep .1;done
 export DISPLAY=":$(cat "$work/display")" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache" XDG_RUNTIME_DIR="$work/runtime" WEBKIT_DISABLE_DMABUF_RENDERER=1
 mkdir -p "$XDG_CONFIG_HOME/cronq" "$XDG_RUNTIME_DIR";chmod 700 "$XDG_RUNTIME_DIR"
 printf '[Appearance]\nmode=0\n[Privacy]\nhide_from_capture=false\n' > "$XDG_CONFIG_HOME/cronq/config.ini"
+python3 tests/lab_solution_test.py
 python3 tests/update_test.py
 python3 tests/supervisor_test.py
 timeout 90 tests/linux_runtime_test | tee "$work/runtime.log"

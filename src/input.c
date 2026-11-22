@@ -1,6 +1,7 @@
 #include "input.h"
 #include "window.h"
 #include "chat_view.h"
+#include "lab_view.h"
 #include "hotkey.h"
 #include "config.h"
 #include "xutil.h"
@@ -16,6 +17,7 @@
 
 #define POINTER_FALLBACK_MS  35
 
+static gboolean s_lab_search_typing;
 static TypingTarget s_typing_target = TYPING_TARGET_NONE;
 static GhostMode    s_ghost_mode = GHOST_MODE_OFF;
 static GrabStatus   s_grab_status = GRAB_STATUS_NONE;
@@ -27,6 +29,7 @@ static int          s_pending_fallback_root_x = 0;
 static int          s_pending_fallback_root_y = 0;
 
 gboolean input_init(void) {
+    s_lab_search_typing=FALSE;
     s_typing_target = TYPING_TARGET_NONE;
     s_ghost_mode = GHOST_MODE_OFF;
     s_grab_status = GRAB_STATUS_NONE;
@@ -42,6 +45,8 @@ void input_toggle_typing_target(void) {
 }
 TypingTarget input_get_typing_target(void) { return s_typing_target; }
 void input_set_typing_target(TypingTarget target) {
+    /* Only the explicitly focused search editor may capture typing in the library. */
+    if(target==TYPING_TARGET_OVERLAY && !strcmp(overlay_get_current_app(),"lab") && !s_lab_search_typing)return;
     if (target==TYPING_TARGET_OVERLAY && (!overlay_is_visible() || hotkey_is_locked())) return;
     if (target==s_typing_target) return;
     if (target==TYPING_TARGET_OVERLAY) {
@@ -52,7 +57,9 @@ void input_set_typing_target(TypingTarget target) {
         }
         s_grab_status=GRAB_STATUS_ACTIVE;s_typing_target=target;
         overlay_set_active_focus(TRUE);
-        chat_view_prepare_typing();
+        if(!strcmp(overlay_get_current_app(),"lab")) {
+            gtk_window_set_focus(GTK_WINDOW(overlay_get_window_widget()),lab_view_get_widget());
+        } else chat_view_prepare_typing();
     } else {
         s_typing_target=TYPING_TARGET_NONE;
         hotkey_release_keyboard();s_grab_status=GRAB_STATUS_NONE;
@@ -97,7 +104,12 @@ GrabStatus input_get_grab_status(void) {
     return s_grab_status;
 }
 
-void input_release_grab(void) { input_set_typing_target(TYPING_TARGET_NONE); }
+void input_release_grab(void) { s_lab_search_typing=FALSE;input_set_typing_target(TYPING_TARGET_NONE); }
+void input_set_lab_search_typing(gboolean active) {
+    if(strcmp(overlay_get_current_app(),"lab"))return;
+    s_lab_search_typing=active;
+    input_set_typing_target(active?TYPING_TARGET_OVERLAY:TYPING_TARGET_NONE);
+}
 
 void input_notify_native_click(GdkEventButton *event) {
     (void)event;
@@ -132,7 +144,7 @@ static gboolean on_pointer_fallback_check(gpointer user_data) {
         int rel_x = s_pending_fallback_root_x - ox;
         int rel_y = s_pending_fallback_root_y - oy;
 
-        GtkWidget *target_widget=overlay_has_popup_modal()?overlay_get_popup_child_view():GTK_WIDGET(chat_view_get_active_view());
+        GtkWidget *target_widget=overlay_has_popup_modal()?overlay_get_popup_child_view():(!strcmp(overlay_get_current_app(),"lab")?lab_view_get_widget():GTK_WIDGET(chat_view_get_active_view()));
         if(!target_widget) target_widget=overlay_get_window_widget();
         int target_x=rel_x,target_y=rel_y;
         gtk_widget_translate_coordinates(overlay_get_window_widget(),target_widget,rel_x,rel_y,&target_x,&target_y);
@@ -203,7 +215,7 @@ void input_handle_raw_button(int button, bool is_press, int root_x, int root_y) 
             }
     } else {
         if (is_press && button >= 1 && button <= 3) {
-            input_set_typing_target(TYPING_TARGET_NONE);
+            input_release_grab();
         }
     }
 }

@@ -65,7 +65,7 @@ bool RemoveWholeInstallDir(const std::wstring& installDir, const std::wstring& s
 
 const std::vector<std::wstring>& OwnFileNames() {
     static const std::vector<std::wstring> names = {L"cronq.exe", L"cronqw.exe", L"cronqw_uia.exe",
-                                                    L"WebView2Loader.dll", L"killswitch.ps1", L"ui"};
+                                                    L"WebView2Loader.dll", L"killswitch.ps1", L"ui", L"lm-runtime"};
     return names;
 }
 

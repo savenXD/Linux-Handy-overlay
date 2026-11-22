@@ -38,11 +38,15 @@
       }
 
     }
-    for (const app of ['home','chatgpt']) $(app).hidden = app !== state.app;
+    for (const app of ['home','chatgpt','lab','lm']) $(app).hidden = app !== state.app;
+    window.dispatchEvent(new CustomEvent('cronq-app-state', {detail:state}));
+    if(state.app==='lab'&&!$('lab-frame').getAttribute('src'))$('lab-frame').src='lab.html';
+    labMessage({type:'theme',light:!!state.palette?.light});
+    $('mode').disabled=state.app==='lab';
     $('mode').className = `nav-pill ${state.mode === 'overlay' ? (state.shared ? 'pill-shared' : 'pill-overlay') : 'pill-normal'}`;
     $('mode').setAttribute('aria-label', state.mode === 'overlay' ?
-      (state.shared ? 'Typing: overlay and normal app (Shift+M to return)' : 'Typing: overlay only (Shift+M to return)') :
-      'Typing: normal app (Shift+M to type in overlay)');
+      (state.shared ? 'Typing: overlay and normal app (Alt+M to return)' : 'Typing: overlay only (Alt+M to return)') :
+      'Typing: normal app (Alt+M to type in overlay)');
     $('mode').setAttribute('aria-pressed', String(state.mode === 'overlay'));
     $('ghost-pill').className = `nav-pill ${state.ghost ? 'pill-ghost' : 'pill-solid'}`;
     $('ghost-pill').setAttribute('aria-label', state.ghost ? 'Ghost' : 'Solid');
@@ -57,12 +61,33 @@
     const m = e.data;
     if (!m || typeof m !== 'object') return;
     if (m.type === 'state') apply(m);
+    else if (m.type === 'lab-back') labMessage({type:'back'});
+    else if(m.type==='lab-paste-result')labMessage({type:'paste-result',requestId:m.requestId,ok:m.ok,text:m.text});
+    else if(m.type==='lab-clipboard-action')labMessage({type:'clipboard-action',action:m.action});
+    else if (m.type === 'lab-copy-result') labMessage({type:'copy-result',requestId:m.requestId,ok:m.ok});
     else if (m.type === 'snap-state') setSnapState(m.state);
   });
   for (const b of document.querySelectorAll('[data-app]')) {
     b.setAttribute('aria-label', b.textContent.trim());
     b.addEventListener('click', () => post('nav', {app: b.dataset.app}));
   }
+  const labMessage = message => {
+    const frame=$('lab-frame');
+    if(frame.contentWindow)frame.contentWindow.postMessage({scope:'cronq-lab',...message},location.protocol==='file:'||location.origin==='null'?'*':location.origin);
+  };
+  window.addEventListener('message',event=>{
+    if(event.source!==$('lab-frame').contentWindow || (location.protocol==='file:'?event.origin!=='null':event.origin!==location.origin))return;
+    const m=event.data;
+    if(!m||m.scope!=='cronq-lab')return;
+    if(m.type==='copy'&&state.app==='lab'&&typeof m.text==='string'&&m.text.length<=1048576)
+      post('copy',{text:m.text,requestId:m.requestId});
+    else if(m.type==='paste'&&state.app==='lab')post('lab-paste',{requestId:m.requestId});
+    else if(m.type==='search-typing'&&state.app==='lab')post('lab-search-typing',{active:m.active===true});
+    else if(m.type==='home'&&state.app==='lab')post('nav',{app:'home'});
+    else if(m.type==='ready')labMessage({type:'theme',light:!!state.palette?.light});
+  });
+  $('lab-entry').addEventListener('dblclick',e=>{if(e.button===0&&state.app==='home'){e.preventDefault();post('nav',{app:'lab'});}});
+  $('lm-entry').addEventListener('dblclick',e=>{if(e.button===0&&state.app==='home'){e.preventDefault();post('nav',{app:'lm'});}});
   $('recovery').addEventListener('dblclick', e => {
     if (e.button === 0 && state.app === 'home') {
       e.preventDefault(); post('nav', {app:'chatgpt'});

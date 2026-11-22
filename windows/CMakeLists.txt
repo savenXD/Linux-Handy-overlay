@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)  # file(ARCHIVE_EXTRACT) for the WebView2 package
-project(cronq_windows CXX)
+project(cronq_windows C CXX)
 
 if(NOT WIN32)
     message(FATAL_ERROR "windows/ targets Windows (MSVC or a MinGW / llvm-mingw cross compiler).")
@@ -44,6 +44,7 @@ set(CORE_SOURCES
     src/app.cpp
     src/chat_logic.cpp
     src/jsonlite.cpp
+    src/lm.cpp
     src/chat_view.cpp
     src/ui_bridge.cpp
     src/focus_guard.cpp
@@ -64,7 +65,7 @@ set(CORE_SOURCES
 
 add_library(cronq_core STATIC ${CORE_SOURCES})
 target_include_directories(cronq_core PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}")
-target_link_libraries(cronq_core PUBLIC user32 gdi32 dwmapi shell32 advapi32 ole32 oleaut32 wtsapi32 windowscodecs winhttp bcrypt d3d11 dxgi dxguid runtimeobject)
+target_link_libraries(cronq_core PUBLIC user32 gdi32 dwmapi shell32 advapi32 ole32 oleaut32 wtsapi32 windowscodecs winhttp bcrypt ws2_32 d3d11 dxgi dxguid runtimeobject comdlg32)
 target_compile_definitions(cronq_core PUBLIC UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
 
 # cronq.exe  - console build: the command line tool.
@@ -88,7 +89,7 @@ else()
     endforeach()
 endif()
 
-# Dev tool for exercising the hotkey hook: sendkeys shift+x
+# Dev tool for exercising the hotkey hook: sendkeys alt+x
 add_executable(sendkeys tests/sendkeys.cpp)
 target_link_libraries(sendkeys PRIVATE user32)
 
@@ -136,9 +137,15 @@ if(CMAKE_CONFIGURATION_TYPES)
     string(APPEND CRONQ_RUNTIME_DIR "/$<CONFIG>")
 endif()
 add_custom_target(cronq_ui ALL
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/ui" "${CRONQ_RUNTIME_DIR}/ui")
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/ui" "${CRONQ_RUNTIME_DIR}/ui"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../shared/lab/index.html" "${CRONQ_RUNTIME_DIR}/ui/lab.html")
 add_dependencies(cronq cronq_ui)
 add_dependencies(cronqw cronq_ui)
+
+option(CRONQ_LM_RUNTIME "Build and bundle the portable llama.cpp CPU engine" ON)
+if(CRONQ_LM_RUNTIME)
+    include(cmake/FetchLlama.cmake)
+endif()
 
 # Optional UIAccess build (Task 4.4)
 option(CRONQ_UIACCESS "Build UIAccess overlay executable" OFF)
@@ -147,6 +154,9 @@ if(CRONQ_UIACCESS)
     target_link_libraries(cronqw_uia PRIVATE cronq_core)
     target_compile_definitions(cronqw_uia PRIVATE CRONQ_UIACCESS=1)
     add_dependencies(cronqw_uia cronq_ui)
+    if(CRONQ_LM_RUNTIME)
+        add_dependencies(cronqw_uia cronq_lm_runtime)
+    endif()
     if(CRONQ_WEBVIEW2)
         add_custom_command(TARGET cronqw_uia POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${WEBVIEW2_LOADER_DLL}" "$<TARGET_FILE_DIR:cronqw_uia>")
@@ -183,6 +193,27 @@ if(NOT MSVC)
 endif()
 
 enable_testing()
+add_executable(lm_hotkey_logic_test tests/lm_hotkey_logic_test.cpp src/lock_logic.cpp)
+target_include_directories(lm_hotkey_logic_test PRIVATE src)
+if(NOT MSVC)
+    target_link_options(lm_hotkey_logic_test PRIVATE -static)
+endif()
+add_test(NAME lm_hotkey_logic_test COMMAND lm_hotkey_logic_test)
+add_executable(lm_runtime_test tests/lm_runtime_test.cpp src/lm.cpp src/jsonlite.cpp)
+target_include_directories(lm_runtime_test PRIVATE src)
+target_compile_definitions(lm_runtime_test PRIVATE UNICODE _UNICODE)
+target_link_libraries(lm_runtime_test PRIVATE winhttp bcrypt ws2_32 user32)
+if(MSVC)
+    target_compile_options(lm_runtime_test PRIVATE /utf-8)
+else()
+    target_link_options(lm_runtime_test PRIVATE -static)
+endif()
+add_test(NAME lm_model_discovery COMMAND lm_runtime_test)
+add_executable(lm_hotkey_runtime_test tests/lm_hotkey_runtime_test.cpp)
+target_link_libraries(lm_hotkey_runtime_test PRIVATE cronq_core)
+if(NOT MSVC)
+    target_link_options(lm_hotkey_runtime_test PRIVATE -static)
+endif()
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
     add_test(NAME config_key_parity COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/config_key_parity.py")
@@ -237,4 +268,11 @@ if(MSVC)
     target_compile_options(god_copy_runtime_test PRIVATE /utf-8)
 else()
     target_link_options(god_copy_runtime_test PRIVATE -static)
+endif()
+
+# Uses an isolated interactive desktop and clipboard, like the other runtime fixtures.
+add_executable(lab_copy_runtime_test tests/lab_copy_runtime_test.cpp)
+target_link_libraries(lab_copy_runtime_test PRIVATE cronq_core)
+if(NOT MSVC)
+    target_link_options(lab_copy_runtime_test PRIVATE -static)
 endif()

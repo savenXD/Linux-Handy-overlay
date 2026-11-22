@@ -17,6 +17,7 @@ static WebKitWebsiteDataManager *s_data_mgr = NULL;
 static WebKitWebContext         *s_context = NULL;
 
 static WebKitWebView             *s_view_chatgpt = NULL;
+static bool s_chatgpt_started = false;
 static GtkWidget                 *s_scroll_chatgpt = NULL;
 
 static WebKitWebView             *s_active_popup = NULL;
@@ -471,8 +472,7 @@ bool chat_view_init(void) {
     /* Enter-to-Submit + theme scripts for the ChatGPT view */
     chatgpt_install_scripts(false);
 
-    /* Preload ChatGPT */
-    webkit_web_view_load_uri(s_view_chatgpt, "https://chatgpt.com");
+    /* Load the online app only when explicitly opened; Home and Python Lab stay offline. */
 
     xutil_log("CHAT", "ChatGPT WebKitGTK subsystem initialized (persistent session at '%s').", base_dir);
     g_free(base_dir);
@@ -505,6 +505,10 @@ void chat_view_clear_active_popup(void) {
 void chat_view_set_active_view(const char *app_name) {
     if (app_name && strlen(app_name) > 0) {
         g_strlcpy(s_active_app, app_name, sizeof(s_active_app));
+        if(!strcmp(app_name,"chatgpt") && !s_chatgpt_started && s_view_chatgpt) {
+            s_chatgpt_started=true;
+            webkit_web_view_load_uri(s_view_chatgpt,"https://chatgpt.com");
+        }
     }
 }
 
@@ -539,7 +543,7 @@ void chat_view_universal_reset(void) {
     }
 
     /* Preserve the persistent profile and return ChatGPT to its start page. */
-    if (s_view_chatgpt) {
+    if (s_view_chatgpt && s_chatgpt_started) {
         webkit_web_view_load_uri(s_view_chatgpt, "https://chatgpt.com");
     }
 

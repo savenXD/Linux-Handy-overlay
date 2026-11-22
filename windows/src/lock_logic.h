@@ -1,4 +1,4 @@
-// Pure decision logic for the Shift+K lock and Ctrl+Shift+K kill switch (no Win32, unit-testable).
+// Pure decision logic for the Alt+K lock and Alt+Shift+K kill switch (no Win32, unit-testable).
 #pragma once
 
 namespace cronq {

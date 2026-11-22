@@ -21,6 +21,7 @@ void SetSharedTypingTarget();
 
 GrabStatus GetGrabStatus();
 void ReleaseGrab();
+void SetLabSearchTyping(bool active);
 void OnKeyboardUnavailable();
 
 GhostMode GetGhostMode();

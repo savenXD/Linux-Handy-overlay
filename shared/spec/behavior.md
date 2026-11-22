@@ -1,16 +1,16 @@
-# Cronq shared behavior — 1.6.0
+# Cronq shared behavior — 1.7.0
 
 The Linux implementation (`src/`, GTK/WebKitGTK/X11) and Windows implementation
 (`windows/`, Win32/WebView2) share this contract. Linux exclusions requested by the
 owner are listed explicitly below. Both VERSION files must match.
-The Alt notation describes Linux; the Windows override at the end defines Shift
-shortcuts, shared input and bounded nonactivating delivery.
+Both platforms use the Alt shortcuts below. Windows input details at the end
+cover shared input and bounded nonactivating delivery.
 
 ## Apps and typing
 
-Home is a “This page isn’t available” error screen, without ChatGPT branding. Only a primary-button double-click on the word “recovery” opens ChatGPT; a single click does nothing. The former Browser/search
+Home is a “This page isn’t available” error screen, without ChatGPT branding. A primary-button double-click on “page” opens the offline Python Lab; a double-click on “recovery” opens ChatGPT; a single click does nothing. The former Browser/search
 and Ghost Typer controls, modules, commands and configuration are removed. The
-bottom bar shows four tiny low-contrast dots with invisible full-sized click zones and 2px markers near the bottom edge without hover effects, retaining the Back, Home, Reset, and Snap routes in that order. Accessible names remain Previous, Overview, Reload, and Report. The header shows the keyboard and ghost dots plus an invisible drag area; appearance, fullscreen and hide remain keyboard actions. Alt+W does nothing.
+bottom bar shows four tiny low-contrast dots with invisible full-sized click zones and 2px markers near the bottom edge without hover effects, retaining the Back, Home, Reset, and Snap routes in that order. Accessible names remain Previous, Overview, Reload, and Report. There is no header row or divider. Keyboard and ghost dots sit at the bottom-right in the existing footer, with an invisible drag area above its page-action markers; appearance, fullscreen and hide remain keyboard actions. Alt+W does nothing.
 ChatGPT retains its existing per-user profile, cookies and related authentication
 popups. Back/reload apply to ChatGPT; Reset returns Home, normal typing and solid
 mouse interaction while retaining the login.
@@ -141,12 +141,11 @@ Linux retains its diagnostic IPC for theme, capture guard, locking and prompt ca
 
 ## Windows input override (2026-11-22)
 
-Windows uses Shift wherever the shared Linux bindings above use Alt. Former
-Alt+Shift chords use Ctrl+Shift; God-copy/paste use Ctrl+Shift+C/V. Shift+X is
-global show/hide, Shift+M toggles typing, Shift+K locks, Shift+K+X unlocks, and
-Ctrl+Shift+K opens the destructive prompt. Physical Alt input and OS shortcuts
-retain their ordinary meaning. Shift+letter combinations are reserved shortcuts
-while eligible, so those capital letters can trigger actions.
+Windows uses the same Alt bindings as Linux: Alt+X shows/hides, Alt+M toggles
+typing, Alt+K locks, Alt+K+X unlocks, and Alt+Shift+K opens the destructive prompt.
+Windows-only God-copy/paste use Ctrl+Left Alt+C/V; AltGr does not activate them.
+Windows-only capture experiments use Alt+O and Alt+Shift+O. Plain Shift+letter
+combinations remain available for capital letters and ordinary application input.
 
 Windows prefers exclusive overlay typing. If a raw keyboard transition reaches
 Cronq without a corresponding hook transition, it keeps the selected field and
@@ -170,3 +169,15 @@ without retaining typed content; accepted routing is not proof of rendered text.
 
 No keyboard route promises access across secure desktops or keyboard-driver
 restrictions. Mouse tray controls remain an independent recovery route.
+
+## Offline Python Lab
+
+Both platforms provide the same bundled, responsive HTML notebook reader. Home
+and Lab do not preload ChatGPT. Lab has no external assets, network calls, models,
+Python execution or runtime packages. It has 20 numbered slots with problem 01
+filled and 19 pending. All seven cells are preserved; only the marked student
+regions in cells 4 and 5 have solutions. Syntax colors and added-line backgrounds
+are independent. A toggle selects all cells or only cell 1 plus cells with added
+code. Native full-cell copy uses an SVG-only button; Copy solution copies only
+added lines. Both preserve indentation and do not activate the overlay.
+The reader has internal Back, automatic narrow-screen wrapping and light/dark themes.

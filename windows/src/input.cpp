@@ -10,12 +10,14 @@ namespace input {
 
 namespace {
 
+bool g_labSearchTyping = false;
 TypingTarget g_target = TypingTarget::None;
 GhostMode g_ghost = GhostMode::Off;
 GrabStatus g_grabStatus = GrabStatus::None;
 }  // namespace
 
 bool Init(HWND) {
+    g_labSearchTyping=false;
     g_target = TypingTarget::None;
     g_ghost = GhostMode::Off;
     g_grabStatus = GrabStatus::None;
@@ -35,6 +37,8 @@ void ToggleTypingTarget() {
 TypingTarget GetTypingTarget() { return g_target; }
 
 void SetTypingTarget(TypingTarget target) {
+    // Capture only while the local search editor explicitly holds DOM focus.
+    if(target==TypingTarget::Overlay && std::string(overlay::CurrentApp())=="lab" && !g_labSearchTyping)return;
     // A hidden overlay may retain routing, but cannot start a new capture.
     if (target == TypingTarget::Overlay &&
         ((!overlay::IsVisible() && g_target != TypingTarget::Overlay) || hotkey::IsLocked() ||
@@ -71,7 +75,12 @@ GrabStatus GetGrabStatus() {
     return g_grabStatus;
 }
 
-void ReleaseGrab() { SetTypingTarget(TypingTarget::None); }
+void ReleaseGrab() { g_labSearchTyping=false;SetTypingTarget(TypingTarget::None); }
+void SetLabSearchTyping(bool active) {
+    if(std::string(overlay::CurrentApp())!="lab")return;
+    g_labSearchTyping=active;
+    SetTypingTarget(active?TypingTarget::Overlay:TypingTarget::None);
+}
 
 void OnKeyboardUnavailable() {
     if (hotkey::IsRawMonitorAvailable()) {
@@ -118,7 +127,7 @@ void SetGhostMode(GhostMode ghost) {
 void ToggleGhostMode() { SetGhostMode(g_ghost == GhostMode::Off ? GhostMode::On : GhostMode::Off); }
 
 void OnMouseClick(bool inside) {
-    // Only Shift+M or the typing indicator enables routing. Clicking normal UI controls
+    // Only Alt+M or the typing indicator enables routing. Clicking normal UI controls
     // must not silently change where the next keystroke goes.
     if (!inside) ReleaseGrab();
 }

@@ -10,30 +10,30 @@ function Assert-Status([string]$Expected) {
     if ($status -notmatch $Expected) { throw "Expected $Expected, got $status" }
 }
 try {
-    & $keys shift+k+x # Start unlocked, regardless of initial lock state.
+    & $keys alt+k+x # Start unlocked, regardless of initial lock state.
     & $cli show
-    & $keys shift+k
+    & $keys alt+k
     Assert-Status 'VISIBLE=FALSE'
     Assert-Status 'LOCKED=TRUE'
     $lockedStatus = & $cli status
-    & $keys shift+x
+    & $keys alt+x
     Assert-Status 'VISIBLE=FALSE' # Regression: swallowed X used to dispatch Toggle.
-    & $keys shift+x shift+x shift+g shift+m
+    & $keys alt+x alt+x alt+g alt+m
     Assert-Status 'VISIBLE=FALSE'
     if ((& $cli status) -ne $lockedStatus) { throw 'A disabled shortcut changed the locked state' }
-    & $keys shift+k+x
+    & $keys alt+k+x
     Assert-Status 'VISIBLE=TRUE'
     Assert-Status 'LOCKED=FALSE'
-    & $keys shift+k
+    & $keys alt+k
     Assert-Status 'VISIBLE=FALSE'
-    & $keys shift+x+k # Reverse unlock order must work too.
+    & $keys alt+x+k # Reverse unlock order must work too.
     Assert-Status 'VISIBLE=TRUE'
-    & $keys shift+x
+    & $keys alt+x
     Assert-Status 'VISIBLE=FALSE' # Normal toggle works after unlock.
-    & $keys shift+x
+    & $keys alt+x
     Assert-Status 'VISIBLE=TRUE'
     Write-Output 'lock_hotkey_runtime_test: all checks passed'
 } finally {
-    & $keys shift+k+x
+    & $keys alt+k+x
     & $cli show
 }

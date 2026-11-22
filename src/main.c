@@ -138,7 +138,7 @@ static gboolean on_ipc_client_connected(GIOChannel *source, GIOCondition conditi
         } else if (g_str_has_prefix(line, "APP ")) {
             const char *app = line + 4;
             while (*app == ' ') app++;
-            if (!g_ascii_strcasecmp(app,"home") || !g_ascii_strcasecmp(app,"chatgpt")) overlay_switch_app(app);
+            if (!g_ascii_strcasecmp(app,"home") || !g_ascii_strcasecmp(app,"chatgpt") || !g_ascii_strcasecmp(app,"lab")) overlay_switch_app(app);
             else snprintf(resp,sizeof(resp),"UNKNOWN_APP\n");
         } else if (g_ascii_strcasecmp(line, "BACK") == 0) {
             overlay_back();
@@ -428,11 +428,11 @@ int main(int argc, char **argv) {
             }
         } else if (strcmp(argv[i], "--app") == 0) {
             if (i + 1 >= argc) {
-                fprintf(stderr, "Error: --app requires an app name (home, chatgpt).\n");
+                fprintf(stderr, "Error: --app requires an app name (home, chatgpt, lab).\n");
                 return 1;
             }
             const char *app=argv[++i];
-            if(strcmp(app,"home") && strcmp(app,"chatgpt")){fprintf(stderr,"Error: --app expects home or chatgpt.\n");return 1;}
+            if(strcmp(app,"home") && strcmp(app,"chatgpt") && strcmp(app,"lab")){fprintf(stderr,"Error: --app expects home, chatgpt or lab.\n");return 1;}
             char cmd[64];
             snprintf(cmd, sizeof(cmd), "APP %s", app);
             char resp[256] = {0};
@@ -586,7 +586,7 @@ int main(int argc, char **argv) {
             printf("  --snap, snap                  Capture screenshot (excluding overlay) to clipboard & disk\n");
             printf("  --mode [normal|overlay]       Set or toggle typing target (Alt+M)\n");
             printf("  --ghost [on|off]              Set or toggle GHOST click-through mode\n");
-            printf("  --app <name>                  Switch app view (home, chatgpt)\n");
+            printf("  --app <name>                  Switch app view (home, chatgpt, lab)\n");
             printf("  --back                        Navigate back in current app (or home if at start)\n");
             printf("  --home                        Return to Home screen\n");
             printf("  --reload                      Reload active webview\n");

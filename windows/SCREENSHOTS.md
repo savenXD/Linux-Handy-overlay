@@ -24,9 +24,9 @@ black frames. Do not look for a new diagnostic CLI command or assume that a
 `latest_snap*.png` file was produced by the most recent failed attempt. Removing
 our early exit would allow measurement; it would not itself remove OS protection.
 
-## Temporary Shift+O experiment
+## Temporary Alt+O experiment
 
-Ctrl+Shift+O additionally captures the external foreground **window** directly with
+Alt+Shift+O additionally captures the external foreground **window** directly with
 `CreateForWindow`. Its dimensions come from the WGC capture item rather than a
 monitor or Win32 window rectangle. The window is selected when the shortcut is
 pressed. Its files live in `snaps-wgc-window` with latest index
@@ -41,14 +41,14 @@ retry. Logs include GPU vendor/device/LUID, capture-item dimensions, affinity
 values or explicit query failure, and device-removed reason. No window titles or
 application contents are logged.
 
-Shift+O (or `cronq snap-wgc`) uses **Windows Graphics Capture only**. It never falls
+Alt+O (or `cronq snap-wgc`) uses **Windows Graphics Capture only**. It never falls
 back to another backend, so an experimental success cannot be mistaken for a
-successful GDI/DXGI fallback. Shift+P and the camera button keep their existing path.
-Shift+O works while hidden; Cronq's Shift+K lock disables this shortcut. It shares
+successful GDI/DXGI fallback. Alt+P and the camera button keep their existing path.
+Alt+O works while hidden; Cronq's Alt+K lock disables this shortcut. It shares
 the single-capture debounce, worker, encoder and clipboard publication pipeline.
 
 Windows' capture border is left enabled. There is no picker: the monitor(s) are
-selected by the same configured screenshot scope as Shift+P. The free-threaded frame
+selected by the same configured screenshot scope as Alt+P. The free-threaded frame
 pool runs off the UI thread; session, pool and frame are explicitly closed on
 every exit path. Capture and GPU readback have finite waits and cancellation.
 The cursor is excluded so a cursor over an otherwise black frame does not make
@@ -57,20 +57,20 @@ that frame appear successful. Output is 8-bit SDR, without custom HDR tone mappi
 Experimental captures go to `%LOCALAPPDATA%\cronq\snaps-wgc`, with the same retention
 limit as ordinary snaps. `%LOCALAPPDATA%\cronq\latest_snap_wgc.png` is the latest
 successful experimental image. Normal snap files and `latest_snap.png` are not
-replaced by an Shift+O capture. Successful results are also copied to the clipboard.
+replaced by an Alt+O capture. Successful results are also copied to the clipboard.
 Failures preserve existing files/clipboard and are prefixed `WGC test:` in feedback.
 Known foreground protection and inaccessible desktops are reported before capture;
 this mode does not remove another application's capture protection.
 
-To compare on the focus app: take Shift+P and Shift+O in the same focus session, inspect
-both PNGs, and check `%LOCALAPPDATA%\cronq\cronq.log` for `WGC` diagnostics if Shift+O
+To compare on the focus app: take Alt+P and Alt+O in the same focus session, inspect
+both PNGs, and check `%LOCALAPPDATA%\cronq\cronq.log` for `WGC` diagnostics if Alt+O
 fails. A temporary colored display border is expected. The experiment is isolated
 in `wgc_capture.cpp`, `Backend::Wgc`, `snap::RunExperimental` and `Id::SnapWgc` for
 straightforward removal after the test.
 
 ## Normal capture pipeline
 
-Shift+P, the camera button and `cronq snap` share the same capture pipeline.
+Alt+P, the camera button and `cronq snap` share the same capture pipeline.
 It captures the configured scope using DXGI Desktop Duplication first, creating a
 D3D11 device on the adapter that owns each display. Frames are read back with
 their GPU row pitch and display rotation, then composed in desktop coordinates.
@@ -133,12 +133,12 @@ These options can briefly display the Windows capture border. They are opt-in;
 the default test does not start a WGC session.
 
 `tests/wgc_hotkey_runtime_test.ps1` checks the temporary shortcut, modifier filtering,
-Shift+K lock and hidden-state preservation against a running test daemon. Capture
+Alt+K lock and hidden-state preservation against a running test daemon. Capture
 success is deliberately checked separately using `--require-wgc`.
 
-The Shift+O build cross-compiles with WebView2 enabled. Under Wine, all 21 CTest checks
-and existing pixel/daemon tests pass. Injected Shift+O dispatches WGC without fallback,
-Ctrl+Shift+O and locked Shift+O do not dispatch, an unavailable WGC backend reports failure
+The Alt+O build cross-compiles with WebView2 enabled. Under Wine, all 21 CTest checks
+and existing pixel/daemon tests pass. Injected Alt+O dispatches WGC without fallback,
+Ctrl+Alt+O and locked Alt+O do not dispatch, an unavailable WGC backend reports failure
 without replacing either existing latest PNG, and normal captures still work afterward.
 Controlled native WGC frames and its border lifetime remain unverified by the
 agent. The user's subsequent focus-app retest was unsuccessful; the missing
