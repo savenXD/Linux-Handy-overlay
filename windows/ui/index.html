@@ -1,17 +1,45 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Page unavailable</title><link rel="stylesheet" href="cronq.css"><link rel="stylesheet" href="lm.css"><script src="cronq.js" defer></script><script src="lm.js" defer></script></head>
+<title>Page unavailable</title><link rel="stylesheet" href="cronq.css"><link rel="stylesheet" href="lm.css"><link rel="stylesheet" href="hardware.css"><script src="cronq.js" defer></script><script src="lm.js" defer></script><script src="hardware.js" defer></script></head>
 <body><main class="phone-root">
 <div id="viewport">
 <section class="home-page page" id="home" aria-label="Page unavailable">
 <div class="error-content">
 <svg class="error-symbol" aria-hidden="true" width="32" height="36" viewBox="0 0 32 36" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 2H6a2 2 0 0 0-2 2v28a2 2 0 0 0 2 2h20a2 2 0 0 0 2-2V11L19 2Z"/><path d="M19 2v9h9M11 19h.01M21 19h.01M11 27c3-3 7-3 10 0"/></svg>
-<p class="error-code">HTTP ERROR 404</p>
+<p class="error-code"><button id="hardware-entry" class="recovery-word" type="button">HTTP</button> ERROR 404</p>
 <h1>This <button id="lab-entry" class="recovery-word" aria-label="page">page</button> isn’t available</h1>
 <p class="error-description">The address may have changed.<br>Try <button id="recovery" class="recovery-word" aria-label="recovery">recovery</button> or <button id="lm-entry" class="recovery-word" aria-label="reload">reload</button> the page.</p>
 </div></section>
 <section id="lab" class="page lab-page" hidden><iframe id="lab-frame" title="Python Lab"></iframe></section>
+<section id="hardware" class="page hardware-page" aria-labelledby="hardware-title" hidden>
+  <div class="hardware-content">
+    <div class="hardware-heading">
+      <h1 id="hardware-title">Hardware check</h1>
+      <button id="hardware-refresh" class="hardware-button" type="button">Scan again</button>
+    </div>
+    <p id="hardware-status" role="status">Checking this PC…</p>
+    <div id="hardware-results" hidden>
+      <div class="hardware-pick">
+        <span>Recommended for notebooks · 4,096 tokens</span>
+        <h2 id="hardware-pick"></h2>
+        <p id="hardware-pick-note"></p>
+      </div>
+      <section class="hardware-gpu" aria-labelledby="hardware-gpu-title">
+        <h2 id="hardware-gpu-title">Acceleration</h2>
+        <p id="hardware-gpu"></p>
+      </section>
+      <ul id="hardware-models" aria-label="Model scores"></ul>
+      <p id="hardware-space" hidden></p>
+      <details>
+        <summary>Hardware and scoring</summary>
+        <p id="hardware-spec"></p>
+        <p>Estimates use Q4_K_M GGUF files, a 4,096-token context, and room for Windows, VS Code, and one or two light browser tabs. Scores combine memory headroom and a rough CPU check. A speed comparison needs the actual model file. Integrated graphics share system RAM.</p>
+      </details>
+    </div>
+    <button type="button" class="hardware-button hardware-open" data-app="lm">Open Local models</button>
+  </div>
+</section>
 <section id="lm" class="page lm-page" aria-label="LM Page" hidden>
   <div class="lm-topbar">
     <div class="lm-model">
@@ -21,16 +49,42 @@
     <button id="lm-run" class="lm-primary" title="Start model · Alt+A+S" disabled>Start</button>
     <button id="lm-kill" class="lm-control" title="Stop model · Alt+A+K" hidden>Stop</button>
     <button id="lm-new" class="lm-icon-button" aria-label="New chat" title="New chat">+</button>
+    <button id="lm-prompts-toggle" class="lm-control" type="button" aria-controls="lm-prompts" aria-expanded="false">Prompts</button>
     <button id="lm-settings-toggle" class="lm-icon-button" aria-label="Model settings" aria-controls="lm-settings" aria-expanded="false" title="Model settings"><span aria-hidden="true">⋯</span></button>
   </div>
+  <section id="lm-prompts" class="lm-settings lm-prompts" aria-labelledby="lm-prompts-heading" hidden>
+    <div class="lm-prompts-header">
+      <h2 id="lm-prompts-heading">Saved prompts</h2>
+      <button id="lm-prompt-add" type="button" class="lm-control">Add prompt</button>
+    </div>
+    <div id="lm-prompt-list"></div>
+    <form id="lm-prompt-form" class="lm-prompt-form" hidden>
+      <label for="lm-prompt-name">Name</label>
+      <input id="lm-prompt-name" type="text" maxlength="80" required>
+      <label for="lm-prompt-body">Prompt</label>
+      <textarea id="lm-prompt-body" rows="4" maxlength="20000" required></textarea>
+      <div class="lm-actions">
+        <button type="submit" class="lm-primary">Save prompt</button>
+        <button id="lm-prompt-cancel" type="button" class="lm-control">Cancel</button>
+      </div>
+    </form>
+    <p id="lm-prompt-feedback" role="status" hidden></p>
+  </section>
   <div id="lm-settings" class="lm-settings" hidden>
     <h2>Model settings</h2>
     <label for="lm-context">Context length</label>
     <form id="lm-context-form" class="lm-context-row">
-      <input id="lm-context" type="number" inputmode="numeric" min="512" max="32768" step="1" value="2048" required aria-describedby="lm-context-help">
+      <input id="lm-context" type="number" inputmode="numeric" min="512" max="32768" step="1" value="4096" required aria-describedby="lm-context-help">
       <button class="lm-control" id="lm-context-apply" type="submit">Apply</button>
     </form>
-    <p id="lm-context-help">512–32,768 tokens for chat and replies. Larger values use more memory.</p>
+    <p id="lm-context-help">512–32,768 tokens for chat and replies. Start with 4,096. Increase it if your notebook and reply won’t fit.</p>
+    <div class="lm-backend-settings">
+      <div class="lm-actions">
+        <button id="lm-benchmark" class="lm-control" type="button" disabled>Compare CPU and Vulkan</button>
+        <button id="lm-use-cpu" class="lm-control" type="button" hidden>Use CPU</button>
+      </div>
+      <p id="lm-backend" role="status">CPU by default. Compare with your selected model.</p>
+    </div>
     <div class="lm-actions lm-settings-actions">
       <button id="lm-settings-browse" class="lm-control" type="button">Browse…</button>
       <button id="lm-rescan" class="lm-control" type="button">Scan</button>

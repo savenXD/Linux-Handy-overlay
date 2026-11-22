@@ -8,6 +8,7 @@
 #include <ws2tcpip.h>
 #include "common.h"
 #include <bcrypt.h>
+#include <dxgi1_2.h>
 #include <winhttp.h>
 #include <algorithm>
 #include <atomic>
@@ -19,6 +20,7 @@
 #include <fstream>
 #include <mutex>
 #include <stdexcept>
+#include <sstream>
 #include <thread>
 #include <vector>
 #include "jsonlite.h"
@@ -31,22 +33,26 @@ namespace {
 constexpr uint64_t kModelBytes = 986048800;
 constexpr char kModelHash[] = "f530705d447660a4336c329981af164b471b60b974b1d808d57e8ec9fe23b239";
 constexpr char kModelUrl[] = "https://huggingface.co/bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/1af47f78b1f9b0c242fabe43f7a365d5a67f3207/Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf";
+constexpr int kDefaultContext = 4096;
 constexpr size_t kMaxHistory = 4 * 1024 * 1024;
 std::mutex g_mutex, g_processMutex;
 std::deque<std::string> g_events;
-std::thread g_worker;
+std::thread g_worker, g_hardwareWorker;
+std::atomic<bool> g_hardwareBusy{false};
 std::atomic<bool> g_busy{false}, g_cancel{false};
 std::atomic<bool> g_stopRequested{false};
 HWND g_window = nullptr;
 HANDLE g_process = nullptr, g_job = nullptr;
 int g_port = 0, g_loadedContext = 0;
-std::wstring g_loadedModel;
+std::wstring g_loadedModel, g_benchmarkedModel;
+std::string g_loadedVulkan, g_preferredVulkan;
+int g_benchmarkedContext = 0;
 std::string g_key;
 struct State {
-    std::string phase = "missing", detail, error;
+    std::string phase = "missing", detail, error, backend, comparison;
     uint64_t downloaded = 0;
     double speed = 0;
-    int context = 2048;
+    int context = kDefaultContext;
     bool model = false, running = false;
 } g_state;
 bool g_initialized = false;
@@ -96,6 +102,7 @@ void Publish() {
     std::lock_guard<std::mutex> lock(g_mutex);
     ui::PostToUi("{\"type\":\"lm-state\",\"phase\":" + Quote(g_state.phase) +
         ",\"detail\":" + Quote(g_state.detail) + ",\"error\":" + Quote(g_state.error) +
+        ",\"backend\":" + Quote(g_state.backend) + ",\"comparison\":" + Quote(g_state.comparison) +
         ",\"downloaded\":" + std::to_string(g_state.downloaded) + ",\"total\":" + std::to_string(kModelBytes) +
         ",\"speed\":" + std::to_string(g_state.speed) + ",\"context\":" + std::to_string(g_state.context) +
         ",\"model\":" + (g_state.model ? "true" : "false") +
@@ -268,10 +275,11 @@ std::string Header(HINTERNET h, DWORD kind) {
     if (!WinHttpQueryHeaders(h, kind, WINHTTP_HEADER_NAME_BY_INDEX, buffer.data(), &bytes, WINHTTP_NO_HEADER_INDEX)) return {};
     return Narrow(buffer.data());
 }
-// Synchronous WinHTTP handles stay on their owner thread. Cancellation is\n// checked between reads; stop/exit terminates the local job to unblock its socket.
+// Synchronous WinHTTP handles stay on their owner thread. Cancellation is
+// checked between reads; stop/exit terminates the local job to unblock its socket.
 void Http(const std::string& url, const std::string& body, const std::wstring& extra,
           const std::function<void(DWORD, HINTERNET)>& headers,
-          const std::function<void(const char*, size_t)>& chunk) {
+          const std::function<void(const char*, size_t)>& chunk, int receiveMs = 300000) {
     CheckCancel();
     const auto wide = Widen(url);
     URL_COMPONENTS parts{};
@@ -286,7 +294,7 @@ void Http(const std::string& url, const std::string& body, const std::wstring& e
     Internet session(WinHttpOpen(L"Cronq-LM/1", secure ? WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY : WINHTTP_ACCESS_TYPE_NO_PROXY,
                                 WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
     if (!session.handle) throw std::runtime_error("Could not open a network session.");
-    WinHttpSetTimeouts(session.handle, 10000, 10000, 30000, secure ? 30000 : 300000);
+    WinHttpSetTimeouts(session.handle, 10000, 10000, 30000, secure ? 30000 : receiveMs);
     Internet connection(WinHttpConnect(session.handle, host.c_str(), parts.nPort, 0));
     if (!connection.handle) throw std::runtime_error("Could not connect. Check your internet connection.");
     Internet request(WinHttpOpenRequest(connection.handle, body.empty() ? L"GET" : L"POST", path.c_str(),
@@ -347,7 +355,7 @@ void Http(const std::string& url, const std::string& body, const std::wstring& e
         chunk(buffer, count);
     }
 }
-std::string Local(const std::string& route, const std::string& body = {}) {
+std::string Local(const std::string& route, const std::string& body = {}, int receiveMs = 300000) {
     std::string result;
     DWORD status = 0;
     Http("http://127.0.0.1:" + std::to_string(g_port) + route, body, L"",
@@ -355,7 +363,7 @@ std::string Local(const std::string& route, const std::string& body = {}) {
         [&](const char* data, size_t n) {
             if (result.size() + n > 16 * 1024 * 1024) throw std::runtime_error("The local response is too large.");
             result.append(data, n);
-        });
+        }, receiveMs);
     if (status != 200) {
         std::map<std::string,std::string> value, error;
         std::string detail;
@@ -474,10 +482,11 @@ void StopServer() {
     }
     g_port = g_loadedContext = 0;
     g_loadedModel.clear();
+    g_loadedVulkan.clear();
     std::lock_guard<std::mutex> lock(g_mutex);
     g_state.running = false;
 }
-std::wstring Runtime() {
+std::wstring Runtime(bool vulkan = false) {
     wchar_t exe[32768]{};
     DWORD count = GetModuleFileNameW(nullptr, exe, 32768);
     if (!count || count >= 32768) throw std::runtime_error("Could not find the bundled model engine.");
@@ -485,8 +494,119 @@ std::wstring Runtime() {
     root = root.substr(0, root.find_last_of(L"\\/"));
     // The engine matches the overlay's architecture. The x64 distribution also
     // runs under Windows 11's x64 emulation on ARM PCs.
-    return root + L"\\lm-runtime\\llama-server.exe";
+    return root + (vulkan ? L"\\lm-runtime\\vulkan\\llama-server.exe" : L"\\lm-runtime\\llama-server.exe");
 }
+struct VulkanDevice {
+    std::string id, name;
+};
+VulkanDevice ProbeVulkan() {
+    const auto runtime = Runtime(true);
+    if (GetFileAttributesW(runtime.c_str()) == INVALID_FILE_ATTRIBUTES) return {};
+
+    SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};
+    HANDLE reader = nullptr, writer = nullptr;
+    if (!CreatePipe(&reader, &writer, &inherit, 0)) return {};
+    File output(reader), childOutput(writer);
+    if (!SetHandleInformation(reader, HANDLE_FLAG_INHERIT, 0)) return {};
+    File input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        &inherit, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+    if (input.handle == INVALID_HANDLE_VALUE) return {};
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdInput = input.handle;
+    startup.hStdOutput = startup.hStdError = writer;
+    PROCESS_INFORMATION process{};
+    auto command = L"\"" + runtime + L"\" --list-devices";
+    const auto working = runtime.substr(0, runtime.find_last_of(L"\\"));
+    if (!CreateProcessW(runtime.c_str(), command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
+            nullptr, working.c_str(), &startup, &process)) return {};
+    File child(process.hProcess), thread(process.hThread);
+    std::string log;
+    VulkanDevice device;
+    for (const auto deadline = GetTickCount64() + 10000; GetTickCount64() < deadline;) {
+        char buffer[4096]; DWORD available = 0, read = 0;
+        if (PeekNamedPipe(reader, nullptr, 0, nullptr, &available, nullptr) && available) {
+            if (!ReadFile(reader, buffer, (std::min)(available, DWORD(sizeof(buffer))), &read, nullptr)) break;
+            if (log.size() + read > 65536) break;
+            log.append(buffer, read);
+            const auto heading = log.find("Available devices:");
+            const auto lastLine = log.rfind('\n');
+            if (heading == std::string::npos || lastLine == std::string::npos || lastLine < heading) continue;
+            // Consume only lines the backend has finished printing. Some drivers
+            // take longer to tear down than they take to enumerate.
+            std::istringstream lines(log.substr(heading, lastLine - heading + 1));
+            for (std::string line; std::getline(lines, line);) {
+                line = Trim(line);
+                if (line.compare(0, 6, "Vulkan") != 0) continue;
+                const auto colon = line.find(':');
+                if (colon <= 6 || colon == std::string::npos ||
+                    line.find_first_not_of("0123456789", 6) != colon) continue;
+                auto name = Trim(line.substr(colon + 1));
+                const auto memory = name.rfind(" (");
+                if (memory != std::string::npos) name.resize(memory);
+                device = {line.substr(0, colon), name};
+                break;
+            }
+            if (!device.id.empty() || log.find("(none)", heading) != std::string::npos) break;
+        } else if (WaitForSingleObject(child.handle, 25) == WAIT_OBJECT_0 &&
+                   (!PeekNamedPipe(reader, nullptr, 0, nullptr, &available, nullptr) || !available)) {
+            return {};
+        }
+    }
+    if (WaitForSingleObject(child.handle, 0) == WAIT_TIMEOUT) TerminateProcess(child.handle, 1);
+    return device;
+}
+std::string GraphicsAdapterName() {
+    IDXGIFactory1* factory = nullptr;
+    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return {};
+    std::string name;
+    for (UINT index = 0; name.empty(); ++index) {
+        IDXGIAdapter1* adapter = nullptr;
+        if (FAILED(factory->EnumAdapters1(index, &adapter))) break;
+        DXGI_ADAPTER_DESC1 desc{};
+        if (SUCCEEDED(adapter->GetDesc1(&desc)) && !(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE))
+            name = Narrow(desc.Description);
+        adapter->Release();
+    }
+    factory->Release();
+    return name;
+}
+bool IsNativeX64() {
+    USHORT process = 0, native = 0;
+    using ArchitectureQuery = BOOL (WINAPI*)(HANDLE, USHORT*, USHORT*);
+    const auto query = reinterpret_cast<ArchitectureQuery>(
+        GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "IsWow64Process2"));
+    if (query && query(GetCurrentProcess(), &process, &native))
+        return native == IMAGE_FILE_MACHINE_AMD64 && process == IMAGE_FILE_MACHINE_UNKNOWN;
+    SYSTEM_INFO system{};
+    GetNativeSystemInfo(&system);
+    return system.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64;
+}
+std::string HardwareSnapshot() {
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+    GlobalMemoryStatusEx(&memory);
+    SYSTEM_INFO system{};
+    GetNativeSystemInfo(&system);
+    const bool emulated = !IsNativeX64();
+    wchar_t cpu[256]{};
+    DWORD length = sizeof(cpu);
+    RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+        L"ProcessorNameString", RRF_RT_REG_SZ, nullptr, cpu, &length);
+    ULARGE_INTEGER disk{};
+    GetDiskFreeSpaceExW(DataDir().c_str(), &disk, nullptr, nullptr);
+    const auto gpu = emulated ? VulkanDevice{} : ProbeVulkan();
+    constexpr uint64_t mib = 1024 * 1024;
+    return "{\"type\":\"hardware-result\",\"ram\":" + std::to_string(memory.ullTotalPhys / mib)
+        + ",\"available\":" + std::to_string(memory.ullAvailPhys / mib)
+        + ",\"disk\":" + std::to_string(disk.QuadPart / mib)
+        + ",\"threads\":" + std::to_string(system.dwNumberOfProcessors)
+        + ",\"emulated\":" + (emulated ? "true" : "false")
+        + ",\"cpu\":" + Quote(Trim(Narrow(cpu))) + ",\"gpu\":" + Quote(gpu.name.empty() ? GraphicsAdapterName() : gpu.name)
+        + ",\"vulkan\":" + (gpu.id.empty() ? "false" : "true") + "}";
+}
+
 int FreePort() {
     WSADATA data{};
     if (WSAStartup(MAKEWORD(2, 2), &data)) throw std::runtime_error("Could not start the local model connection.");
@@ -501,9 +621,11 @@ int FreePort() {
     return port;
 }
 bool Alive() { return g_process && WaitForSingleObject(g_process, 0) == WAIT_TIMEOUT; }
-std::wstring EngineLog() { return Directory() + L"\\engine.log"; }
+std::wstring EngineLog(bool vulkan) {
+    return Directory() + (vulkan ? L"\\engine-vulkan.log" : L"\\engine.log");
+}
 
-std::string EngineFailure() {
+std::string EngineFailure(const std::wstring& logPath) {
     DWORD code = 0;
     GetExitCodeProcess(g_process, &code);
     char exitCode[16]{};
@@ -511,7 +633,7 @@ std::string EngineFailure() {
     std::string reason = std::string("Engine exited (") + exitCode + ").";
     if (code == 0xC0000135u) reason = "A required engine library is missing. Reinstall Cronq.";
     if (code == 0xC000001Du) reason = "The engine encountered a CPU instruction this PC does not support.";
-    const auto log = ReadSmall(EngineLog());
+    const auto log = ReadSmall(logPath);
     size_t end = log.size();
     while (end) {
         const size_t start = log.rfind('\n', end - 1);
@@ -523,16 +645,16 @@ std::string EngineFailure() {
         }
         end = start == std::string::npos ? 0 : start;
     }
-    return reason + " Details: " + Narrow(EngineLog());
+    return reason + " Details: " + Narrow(logPath);
 }
-void StartServer(int context) {
-    if (Alive() && g_loadedContext == context && g_loadedModel==SelectedModel()) return;
+void StartServer(int context, const std::string& vulkan = {}) {
+    if (Alive() && g_loadedContext == context && g_loadedModel == SelectedModel() && g_loadedVulkan == vulkan) return;
     StopServer();
     if (!IsGguf(SelectedModel())) throw std::runtime_error("Download or select a supported GGUF model first.");
-    const auto runtime = Runtime();
+    const auto runtime = Runtime(!vulkan.empty());
     if (GetFileAttributesW(runtime.c_str()) == INVALID_FILE_ATTRIBUTES)
-        throw std::runtime_error("The bundled CPU engine is missing. Reinstall the complete app; your model download is kept.");
-    Phase("starting", "Loading the model on CPU…");
+        throw std::runtime_error("The bundled model engine is missing. Reinstall the complete app; your model download is kept.");
+    Phase("starting", vulkan.empty() ? "Loading the model on CPU…" : "Loading the model with Vulkan…");
     unsigned char key[24];
     if (BCryptGenRandom(nullptr, key, sizeof(key), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) throw std::runtime_error("Could not secure the local model connection.");
     g_key.clear();
@@ -540,7 +662,8 @@ void StartServer(int context) {
     for (auto b : key) { g_key += hex[b >> 4]; g_key += hex[b & 15]; }
     g_port = FreePort();
     std::wstring command = L"\"" + runtime + L"\" -m \"" + SelectedModel() + L"\" --host 127.0.0.1 --port " + std::to_wstring(g_port) +
-        L" -c " + std::to_wstring(context) + L" -np 1 -ngl 0 --fit off --no-webui --no-context-shift --api-key " + Widen(g_key);
+        L" -c " + std::to_wstring(context) + L" -np 1 " + (vulkan.empty() ? std::wstring(L"-ngl 0 --fit off")
+            : L"-ngl auto --fit on --fit-target 1536 -lv 4 -dev " + Widen(vulkan)) + L" --no-webui --no-context-shift --cache-ram 0 --api-key " + Widen(g_key);
     File job(CreateJobObjectW(nullptr, nullptr));
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -548,7 +671,8 @@ void StartServer(int context) {
         StopServer(); throw std::runtime_error("Could not manage the local model process.");
     }
     SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};
-    File log(CreateFileW(EngineLog().c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+    const auto logPath = EngineLog(!vulkan.empty());
+    File log(CreateFileW(logPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
                          &inherit, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
     File input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
                            &inherit, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
@@ -582,20 +706,57 @@ void StartServer(int context) {
     }
     CloseHandle(process.hThread);
     try {
-        const uint64_t deadline = GetTickCount64() + 180000;
+        const uint64_t deadline = GetTickCount64() + (vulkan.empty() ? 180000 : 75000);
         bool ready = false;
         while (GetTickCount64() < deadline) {
             CheckCancel();
-            if (!Alive()) throw std::runtime_error(EngineFailure());
-            try { Local("/health"); ready = true; break; } catch (const std::exception&) { CheckCancel(); }
+            if (!Alive()) throw std::runtime_error(EngineFailure(logPath));
+            try { Local("/health", {}, 2000); ready = true; break; } catch (const std::exception&) { CheckCancel(); }
             Sleep(200);
         }
-        if (!ready) throw std::runtime_error("The model did not become ready in time. Details: " + Narrow(EngineLog()));
+        if (!ready) throw std::runtime_error("The model did not become ready in time. Details: " + Narrow(logPath));
+        if (!vulkan.empty()) {
+            const auto logText = ReadSmall(logPath);
+            const auto layers = logText.find("offloaded ");
+            if (layers == std::string::npos || layers + 10 >= logText.size() ||
+                logText[layers + 10] < '1' || logText[layers + 10] > '9')
+                throw std::runtime_error("Vulkan did not offload any model layers.");
+        }
+        g_loadedVulkan = vulkan;
         g_loadedContext = context;
         g_loadedModel = SelectedModel();
         std::lock_guard<std::mutex> lock(g_mutex);
         g_state.running = true;
+        g_state.backend = vulkan.empty() ? "CPU" : "Vulkan";
     } catch (...) { StopServer(); throw; }
+}
+bool EnoughRamForVulkan(int context) {
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+    constexpr uint64_t mib = 1024 * 1024;
+    const uint64_t reserve = (2304 + context / 4) * mib;
+    const auto weights = FileSize(SelectedModel());
+    return GlobalMemoryStatusEx(&memory) && memory.ullAvailPhys >= weights &&
+        memory.ullAvailPhys - weights >= reserve;
+}
+void StartPreferred(int context) {
+    const bool tested = !g_preferredVulkan.empty() && g_benchmarkedModel == SelectedModel()
+        && g_benchmarkedContext == context;
+    if (tested) {
+        try {
+            if (!Alive() && !EnoughRamForVulkan(context))
+                throw std::runtime_error("Low available RAM for Vulkan.");
+            StartServer(context, g_preferredVulkan);
+            return;
+        }
+        catch (const std::exception&) {
+            CheckCancel();
+            g_preferredVulkan.clear();
+            std::lock_guard<std::mutex> lock(g_mutex);
+            g_state.comparison = "CPU fallback. Vulkan could not reload the model.";
+        }
+    }
+    StartServer(context);
 }
 std::string Prompt(const std::string& history) {
     std::vector<std::string> items;
@@ -633,8 +794,69 @@ void Test() {
         Trim(result["content"]).empty()) throw std::runtime_error("The model loaded but did not return a test reply. Retry.");
     Phase("ready", "Model tested. Ready to chat.");
 }
-void Chat(const std::string& history, int id, int context) {
+double BenchmarkReply(int context) {
+    std::string code = "Read the Python below and describe what calculate returns.\n";
+    for (int i = 0; i < (std::min)(22, context / 64); ++i)
+        code += "def calculate_" + std::to_string(i) + "(values):\n    return sum(x * x for x in values if x > 0)\n";
+    const auto prompt = Prompt("[{\"role\":\"user\",\"content\":" + Quote(code) + "}]");
+    const auto start = GetTickCount64();
+    std::map<std::string, std::string> result;
+    const auto response = Local("/completion", "{\"prompt\":" + Quote(prompt) +
+        ",\"n_predict\":24,\"ignore_eos\":true,\"temperature\":0,\"cache_prompt\":false,\"stream\":false}", 45000);
+    if (!json::ParseObject(response, &result) || result["tokens_predicted"] != "24" ||
+        result["truncated"] != "false" || Trim(result["content"]).empty())
+        throw std::runtime_error("The engine did not complete the test reply.");
+    return (std::max)(0.001, (GetTickCount64() - start) / 1000.0);
+}
+void CompareBackends(int context) {
+    if (!IsGguf(SelectedModel())) throw std::runtime_error("Select a GGUF model first.");
+    Phase("benchmarking", "Checking Vulkan support…");
+    const auto gpu = IsNativeX64() ? ProbeVulkan() : VulkanDevice{};
+    CheckCancel();
+    if (gpu.id.empty()) throw std::runtime_error("The Vulkan engine could not find a supported GPU. Use CPU.");
+    StopServer();
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+    constexpr uint64_t mib = 1024 * 1024;
+    if (!EnoughRamForVulkan(context))
+        throw std::runtime_error("There is too little free RAM for a Vulkan comparison with other apps open. Try closing apps or use a smaller model or context.");
+
+    Phase("benchmarking", "Testing the selected model on CPU…");
     StartServer(context);
+    const auto cpuSeconds = BenchmarkReply(context);
+    CheckCancel();
+    StopServer();
+    std::string status;
+    try {
+        Phase("benchmarking", "Testing the same prompt with Vulkan…");
+        StartServer(context, gpu.id);
+        const auto gpuSeconds = BenchmarkReply(context);
+        CheckCancel();
+        const bool workspaceFits = GlobalMemoryStatusEx(&memory) && memory.ullAvailPhys >= 1536 * mib;
+        if (workspaceFits && gpuSeconds <= cpuSeconds * 0.8) {
+            g_preferredVulkan = gpu.id;
+            g_benchmarkedModel = SelectedModel();
+            g_benchmarkedContext = context;
+            status = "Vulkan kept for this model and context. Test reply was " +
+                std::to_string(int(100 * (1 - gpuSeconds / cpuSeconds))) + "% faster.";
+        } else {
+            status = workspaceFits ? "CPU kept. Vulkan did not cut test reply time by at least 20%."
+                : "CPU kept. Vulkan left too little available RAM for other apps.";
+        }
+    } catch (const std::exception&) {
+        CheckCancel();
+        status = "CPU kept. Vulkan could not finish the test on this model and driver. Details: " +
+            Narrow(EngineLog(true));
+    }
+    if (g_preferredVulkan.empty()) StartServer(context);
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_state.comparison = status;
+    }
+    Phase("ready", status);
+}
+void Chat(const std::string& history, int id, int context) {
+    StartPreferred(context);
     Phase("prefill", "Checking context and reading your message…");
     const auto prompt = Prompt(history);
     const int count = TokenCount(prompt), reserve = (std::min)(512, context / 4);
@@ -686,8 +908,8 @@ void Initialize() {
     g_initialized = true;
     g_window = overlay::Hwnd();
     const auto settings = Directory() + L"\\settings.ini";
-    int context = int(GetPrivateProfileIntW(L"LM", L"Context", 2048, settings.c_str()));
-    if (context < 512 || context > 32768) context = 2048;
+    int context = int(GetPrivateProfileIntW(L"LM", L"Context", kDefaultContext, settings.c_str()));
+    if (context < 512 || context > 32768) context = kDefaultContext;
     const auto selected = SavedModel();
     if (!selected.empty() && IsGguf(selected)) g_selected = selected;
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -736,13 +958,19 @@ void OnMessage(const std::map<std::string, std::string>& m) {
             Publish(); return;
         }
         { std::lock_guard<std::mutex> lock(g_mutex); g_state.context = context; }
-    } else if (type != "lm-download" && type != "lm-start" && type != "lm-send" && type != "lm-unload" && type != "lm-scan" && type != "lm-select" && type != "lm-add") return;
+    } else if (type != "lm-benchmark" && type != "lm-cpu" && type != "lm-download" && type != "lm-start" && type != "lm-send" && type != "lm-unload" && type != "lm-scan" && type != "lm-select" && type != "lm-add") return;
     int id = 0;
     const auto history = get("history");
     const auto selected = Widen(get("path"));
     if (type == "lm-send" && (!json::ParseInt(get("requestId"), 1, 1000000000, &id) || history.size() > kMaxHistory)) return;
     g_cancel = false; g_busy = true;
     { std::lock_guard<std::mutex> lock(g_mutex); g_state.error.clear(); }
+    if (type == "lm-benchmark" || type == "lm-cpu" || type == "lm-context" || type == "lm-select" ||
+        type == "lm-add" || type == "lm-download") {
+        g_preferredVulkan.clear();
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_state.comparison.clear();
+    }
     Publish();
     try {
         g_worker = std::thread([type, context, id, history, selected] {
@@ -751,6 +979,16 @@ void OnMessage(const std::map<std::string, std::string>& m) {
             try {
                 if (type == "lm-unload") { StopServer(); Phase(IsGguf(SelectedModel())?"downloaded":"missing", "Model stopped. Downloaded files are kept."); }
                 else if(type=="lm-scan")ScanModels();
+                else if(type=="lm-benchmark")CompareBackends(context);
+                else if (type == "lm-cpu") {
+                    if (Alive() && !g_loadedVulkan.empty()) {
+                        StartServer(context);
+                        Test();
+                    } else {
+                        std::lock_guard<std::mutex> lock(g_mutex);
+                        g_state.backend = "CPU";
+                    }
+                }
                 else if(type=="lm-select" || type=="lm-add") {
                     if(selected.empty() || selected.size()>32000 || selected.find(L'\0')!=std::wstring::npos || !IsGguf(selected))
                         throw std::runtime_error("Select an existing GGUF model file.");
@@ -780,7 +1018,7 @@ void OnMessage(const std::map<std::string, std::string>& m) {
                 else if (type == "lm-start") {
                     if (!IsGguf(SelectedModel())) throw std::runtime_error("Select an existing GGUF file or download Qwen.");
                     if(SelectedModel()==Model())Verify(Model());
-                    StartServer(context);Test();
+                    StartPreferred(context);Test();
                     SaveModel(SelectedModel());
                 }
                 else Chat(history, id, context);
@@ -812,13 +1050,32 @@ void OnMessage(const std::map<std::string, std::string>& m) {
         Publish();
     }
 }
+void ScanHardware() {
+    Initialize();
+    if (g_hardwareBusy.exchange(true)) return;
+    if (g_hardwareWorker.joinable()) g_hardwareWorker.join();
+    try {
+        g_hardwareWorker = std::thread([] {
+            std::string result;
+            try { result = HardwareSnapshot(); }
+            catch (...) { result = "{\"type\":\"hardware-result\",\"error\":true}"; }
+            g_hardwareBusy = false;
+            Notify(result);
+        });
+    } catch (...) {
+        g_hardwareBusy = false;
+        Notify("{\"type\":\"hardware-result\",\"error\":true}");
+    }
+}
 void Cleanup() {
+    if (g_hardwareWorker.joinable()) g_hardwareWorker.join();
     g_cancel = true;
     InterruptServer();
     if (g_worker.joinable()) g_worker.join();
     StopServer();
     std::lock_guard<std::mutex> lock(g_mutex);
     g_events.clear(); g_initialized = false; g_busy = false; g_window = nullptr;
+    g_preferredVulkan.clear();g_benchmarkedModel.clear();g_benchmarkedContext=0;
     g_models.clear();g_selected.clear();g_scanned=false;g_stopRequested=false;g_state=State{};
 }
 void StartSelected() { OnMessage({{"type","lm-start"}}); }

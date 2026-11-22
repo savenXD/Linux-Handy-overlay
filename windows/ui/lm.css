@@ -34,6 +34,16 @@
 .lm-actions,.lm-context-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .lm-settings { position:absolute; z-index:3; right:var(--lm-gutter); top:56px; width:min(318px,calc(100% - 2 * var(--lm-gutter))); max-height:calc(100% - 62px); overflow:auto; padding:15px; border:1px solid var(--lm-line); border-radius:12px; background:var(--theme-surface); box-shadow:0 8px 28px #0004; }
 .lm-settings h2 { margin-bottom:15px; font-size:15px; }
+.lm-prompts-header,.lm-prompt-row { display:flex; align-items:center; gap:6px; justify-content:space-between; }
+.lm-prompts-header h2 { margin:0; }
+.lm-prompt-row { align-items:flex-start; padding:8px 0; }
+.lm-prompt-item { border-bottom:1px solid var(--lm-line); }
+.lm-prompt-item details { flex:1; min-width:0; }
+.lm-prompt-item summary { padding:5px 0; cursor:pointer; overflow-wrap:anywhere; }
+.lm-prompt-item pre { white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; font:inherit; line-height:1.55; max-height:180px; overflow:auto; margin:0 0 10px; }
+.lm-prompt-form { margin-top:12px; }
+.lm-prompt-form :is(input,textarea) { display:block; width:100%; margin:0 0 9px; padding:7px 8px; border:1px solid var(--lm-line); border-radius:7px; background:var(--theme-background); color:var(--theme-text); user-select:text; }
+.lm-prompt-form textarea { resize:vertical; max-height:160px; }
 .lm-settings label { display:block; margin-bottom:6px; font-size:12px; font-weight:600; }
 .lm-context-row input { flex:1; min-width:70px; width:90px; border:1px solid var(--lm-line); border-radius:7px; padding:7px 8px; color:var(--theme-text); background:var(--theme-background); user-select:text; }
 .lm-settings-actions { margin-top:14px; padding-top:12px; border-top:1px solid var(--lm-line); }

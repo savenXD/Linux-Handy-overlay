@@ -40,3 +40,4 @@ add_custom_target(cronq_lm_runtime ALL
     DEPENDS llama-server)
 add_dependencies(cronq cronq_lm_runtime)
 add_dependencies(cronqw cronq_lm_runtime)
+include("${CMAKE_CURRENT_LIST_DIR}/StageVulkan.cmake")

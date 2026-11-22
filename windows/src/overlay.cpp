@@ -1097,6 +1097,9 @@ void SwitchApp(const std::string& name) {
     if (EqNoCase(name, "chatgpt")) {
         g_app = "chatgpt";
         SetCompactMode(false);
+    } else if (EqNoCase(name,"hardware")) {
+        g_app = "hardware";
+        SetCompactMode(false);
     } else if (EqNoCase(name,"lab") || EqNoCase(name,"lm")) {
         input::ReleaseGrab();
         g_app=EqNoCase(name,"lm") ? "lm" : "lab";

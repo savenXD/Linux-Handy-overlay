@@ -7,7 +7,22 @@
   const encoder = new TextEncoder();
   const MAX_TEXT = 1048576, MAX_HISTORY = 4 * 1048576;
   const STORAGE = 'cronq-lm-chat-v1', DRAFT = 'cronq-lm-draft-v1';
-  let state = {phase:'missing', model:false, running:false, busy:false, context:2048, downloaded:0, total:986048800, speed:0};
+  const PROMPTS = 'cronq-lm-prompts-v1';
+  const notebookPrompt = `Read all seven cells. Complete only Cells 4 and 5.
+
+Use Cell 1 for the requirements and Cells 6–7 to see how your code
+will be used. Fill in the unfinished parts of Cells 4 and 5 and
+preserve the surrounding code.
+
+Think hard before answering. Dry-run one typical input by hand.
+Check that the result matches Cell 1 and that the existing driver
+can call your code. Fix any mismatch you find.
+
+Return exactly two Python code blocks: the complete Cell 4 first,
+then the complete Cell 5. No explanations or dry-run notes.
+Your goal is to correctly complete the cell 4 and 5 code to ensure that the entire notebook runs correctly and fulfils the purpose mentioned in cell 1`;
+  let savedPrompts = [];
+  let state = {phase:'missing', model:false, running:false, busy:false, context:4096, downloaded:0, total:986048800, speed:0};
   let shownError;
   let messages = [], active = null, nextRequest = 0, clipboardId = 0;
   let visible = false, stick = true, paintFrame = 0, draftTimer = 0;
@@ -47,6 +62,33 @@
     button.type = 'button'; button.className = 'lm-text-button'; button.textContent = 'Copy';
     button.addEventListener('click', () => copy(typeof text === 'function' ? text() : text, button));
     return button;
+  }
+  function promptFeedback(text) {
+    $('lm-prompt-feedback').textContent = text;
+    $('lm-prompt-feedback').hidden = !text;
+  }
+  try {
+    const stored = JSON.parse(localStorage.getItem(PROMPTS) || '[]');
+    if (Array.isArray(stored)) savedPrompts = stored.filter(prompt =>
+      typeof prompt?.name === 'string' && typeof prompt?.body === 'string');
+  } catch {}
+  function renderPrompts() {
+    const list = $('lm-prompt-list');
+    list.replaceChildren();
+    for (const {name, body} of [{name:'Complete notebook cells 4 and 5',body:notebookPrompt}, ...savedPrompts]) {
+      const row = document.createElement('div');
+      row.className = 'lm-prompt-item lm-prompt-row';
+      const details = document.createElement('details');
+      const title = document.createElement('summary');
+      title.textContent = name;
+      const preview = document.createElement('pre');
+      preview.textContent = body;
+      details.append(title,preview);
+      const button = copyButton(body);
+      button.setAttribute('aria-label', 'Copy ' + name);
+      row.append(details,button);
+      list.append(row);
+    }
   }
   function inline(parent, text) {
     // Render a small, safe Markdown subset. Model output never becomes HTML.
@@ -189,10 +231,16 @@
       const value = editor.value.slice(0,start) + text + editor.value.slice(end);
       if (bytes(value) > MAX_TEXT) { feedback('That paste exceeds the 1 MB input limit. Split it into smaller messages; your current text has been kept.'); return; }
       editor.setRangeText(text,start,end,'end'); composer(); saveDraft(); focusEditor();
+    } else if (target === $('lm-prompt-name') || target === $('lm-prompt-body')) {
+      if (target.value.length - (end - start) + text.length > target.maxLength) {
+        promptFeedback('That paste is too long for this field.');
+        return;
+      }
+      target.setRangeText(text,start,end,'end');
     } else if (target === $('lm-context') && /^\d+$/.test(text.trim())) target.value = text.trim();
   }
   function paste() {
-    const target = document.activeElement?.matches('#lm input') ? document.activeElement : editor;
+    const target = document.activeElement?.matches('#lm :is(input,textarea)') ? document.activeElement : editor;
     const id = clipboardId = clipboardId % 99999 + 1;
     clipboardRequests.set(id,{target,start:target.selectionStart,end:target.selectionEnd});
     post('lm-paste',{requestId:id});
@@ -200,16 +248,19 @@
   }
   function clipboard(action) {
     const target = document.activeElement;
+    const textField = target?.matches('#lm textarea, #lm input[type="text"]');
     if (action === 'paste') { paste(); return; }
     if (action === 'selectAll') {
-      if (target === editor) editor.select();
+      if (textField) target.select();
       return;
     }
     if (action === 'copy' || action === 'cut') {
-      if (target === editor && editor.selectionStart !== editor.selectionEnd) {
-        const start = editor.selectionStart, end = editor.selectionEnd, original = editor.value;
+      if (textField && target.selectionStart !== target.selectionEnd) {
+        const start = target.selectionStart, end = target.selectionEnd, original = target.value;
         copy(original.slice(start,end),null, action === 'cut' ? () => {
-          if (editor.value === original) { editor.setRangeText('',start,end,'end'); composer(); saveDraft(); }
+          if (target.value !== original) return;
+          target.setRangeText('',start,end,'end');
+          if (target === editor) { composer(); saveDraft(); }
         } : null);
       } else {
         const selection = window.getSelection();
@@ -219,7 +270,7 @@
   }
   function apply() {
     const {phase,busy,running,model} = state;
-    const loading = busy && ['starting','testing','verifying','downloading','scanning'].includes(phase);
+    const loading = busy && ['starting','testing','verifying','downloading','scanning','benchmarking'].includes(phase);
     const select = $('lm-model-select');
     if ([...select.options].some(option => option.value === state.selected)) select.value = state.selected;
     select.disabled = busy || !select.value;
@@ -248,6 +299,11 @@
     $('lm-cancel-setup').textContent = phase === 'downloading' ? 'Pause download' : 'Cancel';
     $('lm-setup-status').textContent = (loading ? state.detail : '') ||
       (model ? 'Press Start to load the selected model.' : 'Choose a GGUF file from this PC or a USB drive.');
+    $('lm-benchmark').disabled = busy || !model;
+    $('lm-use-cpu').hidden = !model || state.backend !== 'Vulkan' || !(running || state.comparison);
+    $('lm-use-cpu').disabled = busy;
+    $('lm-backend').textContent = state.comparison || (phase === 'benchmarking' ? state.detail :
+      running && state.backend ? `Running on ${state.backend}.` : 'CPU by default. Compare with your selected model.');
     $('lm-context-apply').disabled = busy;
     $('lm-context').disabled = busy;
     if ($('lm-settings').hidden || busy) $('lm-context').value = state.context;
@@ -258,7 +314,7 @@
     $('lm-chat-form').hidden = !running && !messages.length;
     const status = $('lm-status');
     status.dataset.state = busy ? 'busy' : running ? 'ready' : 'idle';
-    const statusText = busy ? ({prefill:'Reading',generating:'Writing',testing:'Testing',starting:'Loading',verifying:'Verifying',downloading:'Downloading',scanning:'Scanning'}[phase] || 'Working') : running ? 'Offline' : model ? 'Stopped' : 'Setup';
+    const statusText = busy ? ({prefill:'Reading',generating:'Writing',testing:'Testing',benchmarking:'Comparing',starting:'Loading',verifying:'Verifying',downloading:'Downloading',scanning:'Scanning'}[phase] || 'Working') : running ? 'Offline' : model ? 'Stopped' : 'Setup';
     if (status.lastElementChild.textContent !== statusText) status.lastElementChild.textContent = statusText;
     if (state.error && state.error !== shownError) feedback(state.error);
     shownError = state.error;
@@ -332,13 +388,56 @@
   for (const id of ['lm-browse','lm-settings-browse']) $(id).addEventListener('click', () => post('lm-browse'));
   for (const id of ['lm-stop','lm-cancel-setup']) $(id).addEventListener('click', () => post('lm-cancel'));
   function showSettings(open) {
+    if (open) showPrompts(false);
     $('lm-settings').hidden = !open;
     if (open) $('lm-context').value = state.context;
     $('lm-settings-toggle').setAttribute('aria-expanded',String(open));
   }
   $('lm-settings-toggle').addEventListener('click', () => showSettings($('lm-settings').hidden));
+  function showPrompts(open) {
+    if (open) showSettings(false);
+    $('lm-prompts').hidden = !open;
+    $('lm-prompts-toggle').setAttribute('aria-expanded',String(open));
+  }
+  renderPrompts();
+  $('lm-prompts-toggle').addEventListener('click', () => showPrompts($('lm-prompts').hidden));
+  $('lm-prompt-add').addEventListener('click', () => {
+    promptFeedback('');
+    $('lm-prompt-form').hidden = false;
+    $('lm-prompt-name').focus();
+  });
+  function closePromptForm() {
+    $('lm-prompt-form').reset();
+    $('lm-prompt-form').hidden = true;
+  }
+  $('lm-prompt-cancel').addEventListener('click', () => {
+    closePromptForm();
+    promptFeedback('');
+  });
+  $('lm-prompt-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const name = $('lm-prompt-name').value.trim();
+    const body = $('lm-prompt-body').value;
+    if (!name || !body.trim()) { promptFeedback('Enter a name and prompt.'); return; }
+    const next = [...savedPrompts,{name,body}];
+    try { localStorage.setItem(PROMPTS,JSON.stringify(next)); }
+    catch { promptFeedback('Could not save the prompt on this PC.'); return; }
+    savedPrompts = next;
+    renderPrompts();
+    closePromptForm();
+    promptFeedback('Prompt saved.');
+  });
   root.addEventListener('pointerdown', event => {
     if (!event.target.closest('#lm-settings, #lm-settings-toggle')) showSettings(false);
+    if (!event.target.closest('#lm-prompts, #lm-prompts-toggle')) showPrompts(false);
+  });
+  $('lm-use-cpu').addEventListener('click', () => {
+    feedback('');
+    post('lm-cpu');
+  });
+  $('lm-benchmark').addEventListener('click', () => {
+    feedback('');
+    post('lm-benchmark');
   });
   $('lm-context-form').addEventListener('submit', event => {
     event.preventDefault();
@@ -392,7 +491,7 @@
   });
   root.addEventListener('keydown', event => {
     if ((event.ctrlKey || event.metaKey) && !event.altKey && ['v','c','x','a'].includes(event.key.toLowerCase())) {
-      if (document.activeElement?.matches('#lm input')) return;
+      if (document.activeElement === $('lm-context')) return;
       event.preventDefault(); clipboard(({v:'paste',c:'copy',x:'cut',a:'selectAll'})[event.key.toLowerCase()]);
     }
   });

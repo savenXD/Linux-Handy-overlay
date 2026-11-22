@@ -23,10 +23,49 @@ with tempfile.TemporaryDirectory(prefix='cronq-lm-ui-') as work, sync_playwright
     page.goto(html.as_uri())
     def emit(**fields): page.evaluate('message=>window.__previewEmit(message)',dict(BASE,**fields))
     def event(kind): return page.evaluate('kind=>window.__previewEvents.filter(m=>m.type===kind).at(-1)',kind)
+    page.locator('#hardware-entry').click()
+    assert page.locator('#home').is_visible()
+    page.locator('#hardware-entry').dblclick()
+    assert page.locator('#hardware').is_visible() and event('hardware-scan')
+    def hardware(**fields):
+        base = dict(type='hardware-result', ram=15872, available=9600, disk=16000, threads=12,
+                    emulated=False, cpu='Intel Core i7', gpu='Intel Graphics', vulkan=True)
+        page.evaluate('m=>window.__previewEmit(m)', dict(base, **fields))
+    hardware()
+    assert page.locator('#hardware-pick').inner_text() == 'Qwen2.5-Coder 7B'
+    assert page.locator('#hardware-models li').count() == 4
+    assert 'Vulkan found Intel Graphics' in page.locator('#hardware-gpu').inner_text()
+    page.locator('#hardware-refresh').click()
+    hardware(ram=7900, available=4700, vulkan=False)
+    assert page.locator('#hardware-pick').inner_text() == 'Qwen2.5-Coder 1.5B'
+    assert 'Use CPU' in page.locator('#hardware-gpu').inner_text()
+    hardware(ram=8100, available=5900)
+    assert page.locator('#hardware-pick').inner_text() == 'Qwen3.5 2B'
+    hardware(ram=32768, available=28000, threads=16)
+    assert page.locator('#hardware-pick').inner_text() == 'Qwen2.5-Coder 7B'
+    hardware(available=2000)
+    assert page.locator('#hardware-pick').inner_text() == 'No comfortable fit right now'
+    page.get_by_role('button', name='Open Local models').click()
+    assert page.locator('#lm').is_visible()
+    page.locator('#back').click()
     page.locator('#lm-entry').click()
     assert page.locator('#home').is_visible()
     page.locator('#lm-entry').dblclick()
     assert page.locator('#lm').is_visible() and event('lm-ready')
+    page.get_by_role('button', name='Prompts', exact=True).click()
+    page.get_by_role('button', name='Copy Complete notebook cells 4 and 5').click()
+    copied = page.evaluate('window.__lastCopiedText')
+    assert copied.startswith('Read all seven cells. Complete only Cells 4 and 5.\n\n')
+    assert copied.endswith('and fulfils the purpose mentioned in cell 1')
+    page.get_by_role('button', name='Add prompt').click()
+    page.locator('#lm-prompt-name').fill('Review my code')
+    page.locator('#lm-prompt-body').focus()
+    page.evaluate('window.__clipboardText = "Review this code.\\nList two edge cases."')
+    page.evaluate("window.__previewEmit({type:'lm-clipboard-action', action:'paste'})")
+    assert page.locator('#lm-prompt-body').input_value()=='Review this code.\nList two edge cases.'
+    page.get_by_role('button', name='Save prompt').click()
+    assert page.locator('#lm-prompt-feedback').inner_text()=='Prompt saved.'
+    page.get_by_role('button', name='Prompts', exact=True).click()
     page.locator('#lm-download').click()
     assert event('lm-download')
     emit(phase='downloading',busy=True,downloaded=493024400,speed=10000000)
@@ -52,6 +91,12 @@ with tempfile.TemporaryDirectory(prefix='cronq-lm-ui-') as work, sync_playwright
     assert event('lm-start')
     emit(phase='ready',model=True,running=True)
     page.locator('#lm-settings-toggle').click()
+    page.locator('#lm-benchmark').click()
+    assert event('lm-benchmark')
+    emit(phase='ready',model=True,running=True,backend='Vulkan',comparison='Vulkan kept for this model and context.')
+    assert page.locator('#lm-backend').inner_text().startswith('Vulkan kept')
+    page.locator('#lm-use-cpu').click()
+    assert event('lm-cpu')
     page.locator('#lm-rescan').click()
     assert event('lm-scan')
     assert page.locator('#lm-ram-estimate').count()==0
@@ -130,6 +175,10 @@ with tempfile.TemporaryDirectory(prefix='cronq-lm-ui-') as work, sync_playwright
     emit(phase='ready',model=True,running=True,context=8192)
     assert page.locator('#prompt-textarea').input_value()=='My next question'
     assert page.locator('.lm-code code').count()==1
+    page.get_by_role('button', name='Prompts', exact=True).click()
+    page.get_by_role('button', name='Copy Review my code').click()
+    assert page.evaluate('window.__lastCopiedText')=='Review this code.\nList two edge cases.'
+    page.get_by_role('button', name='Prompts', exact=True).click()
     page.locator('#lm-new').click()
     assert page.locator('.lm-message').count()==0
     assert page.locator('#prompt-textarea').input_value()=='My next question'

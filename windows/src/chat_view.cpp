@@ -101,7 +101,7 @@ struct ComString {
     std::string Text() const { return p ? Narrow(p) : std::string(); }
 };
 bool Live(int i, unsigned gen) { return !g_shuttingDown && g.views[i].generation == gen && g.views[i].core; }
-int ActiveIndex() { return (g_app=="lab" || g_app=="lm")?kUi:kChat; }
+int ActiveIndex() { return (g_app=="lab" || g_app=="lm" || g_app=="hardware")?kUi:kChat; }
 View& Active() { return g.views[ActiveIndex()]; }
 void UpdateLayout();
 void CreateView(int i);
@@ -877,7 +877,7 @@ ICoreWebView2* GetCurrentKeyTarget() {
 static bool HoverAllowed(int index,POINT point) {
     if(g_shuttingDown||!overlay::IsVisible()||hotkey::IsLocked()||
        input::GetGhostMode()!=input::GhostMode::Off||input::GetTypingTarget()!=input::TypingTarget::None||
-       (g_app!="chatgpt"&&g_app!="lm"&&!HasPopup())||index!=(HasPopup()?kPopup:ActiveIndex()))return false;
+       (g_app!="chatgpt"&&g_app!="lm"&&g_app!="hardware"&&!HasPopup())||index!=(HasPopup()?kPopup:ActiveIndex()))return false;
     auto& view=g.views[index];
     if(!view.core||!view.host||!IsWindowVisible(view.host))return false;
     HWND hit=WindowFromPoint(point);
@@ -900,7 +900,7 @@ void CheckTypingHover() {
     if(point.x==previous.x&&point.y==previous.y)return;
     if(g_shuttingDown||!overlay::IsVisible()||hotkey::IsLocked()||
        input::GetGhostMode()==input::GhostMode::On||input::GetTypingTarget()!=input::TypingTarget::None||
-       (g_app!="chatgpt"&&g_app!="lm"&&!HasPopup()))return;
+       (g_app!="chatgpt"&&g_app!="lm"&&g_app!="hardware"&&!HasPopup()))return;
     int index=HasPopup()?kPopup:ActiveIndex();
     auto& view=g.views[index];
     if(view.hoverPending)return;

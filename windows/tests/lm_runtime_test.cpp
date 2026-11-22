@@ -1,6 +1,7 @@
 // Opt-in integration fixture: real WinHTTP resume/hash, CPU process, template,
 // token counting, streaming, context rejection, and lifecycle. No user profile touched.
 // Run lm_runtime_test --copied <path> to exercise an existing model offline.
+// Add --compare after --copied <path> to exercise the real Vulkan comparison.
 // Run lm_runtime_test --download to exercise the pinned 986 MB download.
 #include "common.h"
 #include "lm.h"
@@ -95,11 +96,24 @@ int main(int argc,char** argv) {
         const std::string digest(64,'a');
         std::ofstream(ollama/L"blobs"/cronq::Widen("sha256-"+digest),std::ios::binary)<<"GGUFfixture";
         std::ofstream(manifest/L"latest")<<"{\"layers\":[{\"mediaType\":\"application/vnd.ollama.image.model\",\"digest\":\"sha256:"<<digest<<"\",\"size\":11}]}";
+        cronq::lm::ScanHardware();
+        Wait([] {
+            for (const auto& event : events)
+                if (event.at("type") == "hardware-result") return true;
+            return false;
+        });
+        const auto& hardware = events.back();
+        Check(hardware.at("type") == "hardware-result" && std::stoull(hardware.at("ram")) > 0
+            && std::stoul(hardware.at("threads")) > 0, "Hardware scan did not report RAM and CPU threads");
+        const bool vulkan = hardware.at("vulkan") == "true";
+        std::printf("PASS: hardware scan (Vulkan: %s, GPU: %s)\n",
+            vulkan ? "detected" : "unavailable", hardware.at("gpu").c_str());
         Send("lm-ready");Idle();
         Check(models.size()==2,"Existing models were not detected");
         Check(state["model"]=="true","Existing model was not selectable");
-        cronq::lm::OnMessage({{"type","lm-context"},{"context","4096"}});Idle();
-        Check(state["context"]=="4096","Context was not saved");
+        Check(state["context"] == "4096", "New installations should default to 4096 tokens");
+        cronq::lm::OnMessage({{"type","lm-context"},{"context","3072"}});Idle();
+        Check(state["context"]=="3072","Context was not saved");
         Check(state["running"]=="false","Changing unloaded context unexpectedly started a model");
         std::puts("PASS: model discovery and unloaded context settings");
         const bool copied = argc > 2 && std::string(argv[1]) == "--copied";
@@ -145,6 +159,17 @@ int main(int argc,char** argv) {
             Check(state["running"]=="true" && state["phase"]=="ready","Downloaded model did not pass its startup test");
             if(!cache.empty() && !std::filesystem::exists(cache))std::filesystem::copy_file(installed,cache);
             std::puts("PASS: interrupted download resumed, verified and tested");
+            }
+            if (copied && argc > 3 && std::string(argv[3]) == "--compare") {
+                Check(vulkan, "A Vulkan device is required for this integration test");
+                Send("lm-benchmark");
+                Idle(300000);
+                if (!state["error"].empty()) throw std::runtime_error(state["error"]);
+                std::printf("Comparison: %s\n", state["comparison"].c_str());
+                Check(state["running"] == "true" && !state["comparison"].empty(),
+                    "Backend comparison did not return a usable model");
+                Check(state["comparison"].find("could not finish") == std::string::npos,
+                    "Vulkan did not finish the test prompt");
             }
             Chat("Say hello in one short sentence.",1);Idle(180000);
             Check(Done(1)["ok"]=="true","Streaming chat failed");

@@ -9,6 +9,7 @@
 
 #include "chat_view.h"
 #include "input.h"
+#include "input_delivery.h"
 #include "hotkey.h"
 #include "jsonlite.h"
 #include "lm.h"
@@ -138,7 +139,13 @@ void OnMessage(const std::string& text) {
         }
         PostToUi(std::string("{\"type\":\"")+(local?"lm":"lab")+"-copy-result\",\"requestId\":"+std::to_string(requestId)+",\"ok\":"+(ok?"true":"false")+"}");
     } else if (type == "lm-focus") {
-        if(std::string(overlay::CurrentApp())=="lm")input::SetTypingTarget(m["active"]=="true"?input::TypingTarget::Overlay:input::TypingTarget::None);
+        if (std::string(overlay::CurrentApp()) == "lm") {
+            const auto target = m["active"] == "true" ? input::TypingTarget::Overlay : input::TypingTarget::None;
+            if (target == input::TypingTarget::Overlay && input::GetTypingTarget() == target) {
+                input_delivery::Boundary();
+                chat_view::PrepareTypingTarget();
+            } else input::SetTypingTarget(target);
+        }
     } else if (type == "lm-browse") {
         if (std::string(overlay::CurrentApp()) == "lm") {
             wchar_t fileBuf[32768] = {0};
@@ -155,11 +162,13 @@ void OnMessage(const std::string& text) {
                 PostToUi("{\"type\":\"lm-browse-result\",\"path\":\"" + json::Escape(chosen) + "\"}");
             }
         }
+    } else if (type == "hardware-scan") {
+        if (std::string(overlay::CurrentApp()) == "hardware") lm::ScanHardware();
     } else if (type.rfind("lm-",0)==0) {
         if(std::string(overlay::CurrentApp())=="lm")lm::OnMessage(m);
     } else if (type == "nav") {
         const auto& app = m["app"];
-        if (app == "home" || app == "chatgpt" || app == "lab" || app == "lm") overlay::SwitchApp(app);
+        if (app == "home" || app == "chatgpt" || app == "lab" || app == "lm" || app == "hardware") overlay::SwitchApp(app);
     } else if (type == "back")
         overlay::Back();
     else if (type == "reset")

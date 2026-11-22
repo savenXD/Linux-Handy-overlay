@@ -38,7 +38,7 @@
       }
 
     }
-    for (const app of ['home','chatgpt','lab','lm']) $(app).hidden = app !== state.app;
+    for (const app of ['home','chatgpt','lab','lm','hardware']) $(app).hidden = app !== state.app;
     window.dispatchEvent(new CustomEvent('cronq-app-state', {detail:state}));
     if(state.app==='lab'&&!$('lab-frame').getAttribute('src'))$('lab-frame').src='lab.html';
     labMessage({type:'theme',light:!!state.palette?.light});
@@ -85,6 +85,12 @@
     else if(m.type==='search-typing'&&state.app==='lab')post('lab-search-typing',{active:m.active===true});
     else if(m.type==='home'&&state.app==='lab')post('nav',{app:'home'});
     else if(m.type==='ready')labMessage({type:'theme',light:!!state.palette?.light});
+  });
+  $('hardware-entry').addEventListener('dblclick', e => {
+    if (e.button === 0 && state.app === 'home') post('nav', {app:'hardware'});
+  });
+  $('hardware-entry').addEventListener('click', e => {
+    if (e.detail === 0 && state.app === 'home') post('nav', {app:'hardware'});
   });
   $('lab-entry').addEventListener('dblclick',e=>{if(e.button===0&&state.app==='home'){e.preventDefault();post('nav',{app:'lab'});}});
   $('lm-entry').addEventListener('dblclick',e=>{if(e.button===0&&state.app==='home'){e.preventDefault();post('nav',{app:'lm'});}});
