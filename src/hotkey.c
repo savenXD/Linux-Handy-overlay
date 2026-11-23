@@ -454,7 +454,7 @@ static void hotkey_process_events(void) {
                     XIRawEvent *raw=ev.xcookie.data;
                     Window root,child; int rx,ry,x,y;unsigned mask;
                     XQueryPointer(s_hotkey_dpy,s_root,&root,&child,&rx,&ry,&x,&y,&mask);
-                    input_handle_raw_button(raw->detail,ev.xcookie.evtype==XI_RawButtonPress,rx,ry);
+                    input_handle_raw_button(raw->detail,ev.xcookie.evtype==XI_RawButtonPress,rx,ry,raw->time);
                 } else if (ev.xcookie.evtype==XI_RawKeyPress && killswitch_prompt_active()) {
                     XIRawEvent *raw=ev.xcookie.data;
                     KeyCode kc=(KeyCode)raw->detail;

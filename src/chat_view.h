@@ -25,4 +25,5 @@ void chat_view_set_popup_callbacks(ChatViewPopupCreatedCallback, ChatViewPopupCl
 void chat_view_universal_reset(void);
 void chat_view_apply_theme(int mode);
 void chat_view_prepare_typing(void);
+void chat_view_cancel_editor_request(void);
 #endif

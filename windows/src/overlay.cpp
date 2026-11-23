@@ -20,6 +20,7 @@
 #include <climits>
 #include <cstdlib>
 #include <vector>
+#include <utility>
 #include <algorithm>
 
 namespace cronq {
@@ -47,6 +48,9 @@ bool g_userMoved = false;
 bool g_maximized = false;
 int g_prevX = 0, g_prevY = 0, g_prevW = 0, g_prevH = 0;
 std::string g_app = "home";
+std::function<void()> g_lmAction;
+std::string g_lmActionName;
+int g_lmConfirmationId = 0;
 UINT g_msgTaskbarCreated = 0;
 bool g_trayAdded = false;
 
@@ -717,7 +721,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_CLOSE:
-            app::RequestQuit();
+            ConfirmLmAction("quit", app::RequestQuit);
             return 0;
         case WM_QUERYENDSESSION:
             return TRUE;
@@ -905,8 +909,42 @@ void Show() {
     raise::Start();
 }
 
+void ClearLmConfirmation() {
+    g_lmAction = {};
+    g_lmActionName.clear();
+}
+
+void ConfirmLmAction(const char* action, std::function<void()> confirmed) {
+    if (!g_lmAction) {
+        if (!g_visible || g_app != "lm" || !lm::ChatActive() || !chat_view::IsAvailable()) {
+            confirmed();
+            return;
+        }
+        g_lmConfirmationId = g_lmConfirmationId % 99999 + 1;
+        g_lmAction = std::move(confirmed);
+        g_lmActionName = action;
+    }
+    ui::PostToUi("{\"type\":\"lm-confirm-action\",\"requestId\":" + std::to_string(g_lmConfirmationId) +
+        ",\"action\":\"" + json::Escape(g_lmActionName) + "\"}");
+}
+
+void ResolveLmConfirmation(int requestId, bool accepted) {
+    if (!g_lmAction || requestId != g_lmConfirmationId) return;
+    auto confirmed = std::move(g_lmAction);
+    ClearLmConfirmation();
+    if (accepted && g_visible && g_app == "lm") confirmed();
+}
+
 void Hide() {
+    ConfirmLmAction("hide", HideImmediately);
+}
+
+void HideImmediately() {
     if (!g_hwnd) return;
+    if (g_lmAction) {
+        ClearLmConfirmation();
+        ui::PostToUi("{\"type\":\"lm-dismiss-confirmation\"}");
+    }
     KillTimer(g_hwnd,kTypingHoverTimerId);
     raise::Stop();
     ShowWindow(g_hwnd, SW_HIDE);
@@ -1092,7 +1130,7 @@ void ShowToast(const std::string& msg) {
     Log("STATUS", "%s", msg.c_str());
 }
 
-void SwitchApp(const std::string& name) {
+static void SwitchAppNow(const std::string& name) {
     if(g_app=="lab" || g_app=="lm")input::ReleaseGrab();
     if (EqNoCase(name, "chatgpt")) {
         g_app = "chatgpt";
@@ -1111,6 +1149,11 @@ void SwitchApp(const std::string& name) {
     chat_view::SetActiveApp(g_app);
     Log("WINDOW", "Switched view to '%s'.", g_app.c_str());
     QueueDraw();
+}
+
+void SwitchApp(const std::string& name) {
+    if (g_app == "lm" && EqNoCase(name, "lm")) return;
+    ConfirmLmAction("leave", [name] { SwitchAppNow(name); });
 }
 
 double Scale() { return g_dpi / 96.0; }
@@ -1142,14 +1185,16 @@ void Back() {
         SwitchApp("home");
 }
 void UniversalReset() {
-    god_copy::Cleanup();
-    input::ReleaseGrab();
-    // Reset always restores normal application typing and the solid overlay.
-    input::SetGhostMode(input::GhostMode::Off);
-    g_userMoved = false;
-    chat_view::UniversalReset();
-    SwitchApp("home");
-    ShowToast("Cronq reset to new state");
+    ConfirmLmAction("leave", [] {
+        god_copy::Cleanup();
+        input::ReleaseGrab();
+        // Reset always restores normal application typing and the solid overlay.
+        input::SetGhostMode(input::GhostMode::Off);
+        g_userMoved = false;
+        chat_view::UniversalReset();
+        SwitchAppNow("home");
+        ShowToast("Cronq reset to new state");
+    });
 }
 
 const char* CurrentApp() { return g_app.c_str(); }

@@ -176,6 +176,21 @@ int main(int argc, char**) {
         check("hover enables overlay typing",Wait([]{return input::GetTypingTarget()==input::TypingTarget::Overlay;},3000));
         check("hover keeps normal app OS focus",GetForegroundWindow()==external&&GetFocus()==editor);
         check("hover selects composer",EvalChat(L"document.activeElement.id")=="\"prompt-textarea\"");
+        input::ReleaseGrab();
+        INPUT clicks[2]{};
+        clicks[0].type=clicks[1].type=INPUT_MOUSE;
+        clicks[0].mi.dwFlags=MOUSEEVENTF_LEFTDOWN;
+        clicks[1].mi.dwFlags=MOUSEEVENTF_LEFTUP;
+        const bool clicked=SendInput(2,clicks,sizeof(INPUT))==2;
+        check("stationary click enables typing in the composer",
+              clicked && Wait([]{return TypingBindingReady();},3000));
+        Key('X',true);Key('X',false);Key(VK_BACK,true);Key(VK_BACK,false);Key('Y',true);Key('Y',false);
+        wchar_t outsideText[32]{};
+        GetWindowTextW(editor,outsideText,32);
+        check("click enables editing while the desktop editor keeps focus",
+              EvalChat(L"document.getElementById('prompt-textarea').value")=="\"y\"" &&
+              outsideText[0]==0 && GetForegroundWindow()==external && GetFocus()==editor);
+        EvalChat(L"document.getElementById('prompt-textarea').value=''");
         input::ReleaseGrab();SetCursorPos(originalCursor.x,originalCursor.y);Wait([]{return false;},150);
         ToggleTyping();
         check("Shift+M selects overlay without changing OS focus",

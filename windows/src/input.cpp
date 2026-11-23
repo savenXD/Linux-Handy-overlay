@@ -127,8 +127,6 @@ void SetGhostMode(GhostMode ghost) {
 void ToggleGhostMode() { SetGhostMode(g_ghost == GhostMode::Off ? GhostMode::On : GhostMode::Off); }
 
 void OnMouseClick(bool inside) {
-    // Only Alt+M or the typing indicator enables routing. Clicking normal UI controls
-    // must not silently change where the next keystroke goes.
     if (!inside) ReleaseGrab();
 }
 

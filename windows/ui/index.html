@@ -42,16 +42,34 @@
 </section>
 <section id="lm" class="page lm-page" aria-label="LM Page" hidden>
   <div class="lm-topbar">
-    <div class="lm-model">
-      <div class="lm-identity"><strong>Local models</strong><span id="lm-status" role="status"><i aria-hidden="true"></i><span>Setup</span></span></div>
-      <select id="lm-model-select" aria-label="Local model"><option value="">Choose a model</option></select>
+    <div class="lm-header">
+      <div class="lm-identity">
+        <strong>Local models</strong>
+        <span id="lm-status" role="status"><i aria-hidden="true"></i><span>Setup</span></span>
+        <button id="lm-camouflage" class="lm-text-button" type="button" aria-pressed="false" title="Toggle camouflage · Alt+C">Camouflage</button>
+      </div>
+      <div class="lm-toolbar">
+        <select id="lm-model-select" aria-label="Local model"><option value="">Choose a model</option></select>
+        <div class="lm-toolbar-actions">
+          <button id="lm-run" class="lm-primary" type="button" title="Start model · Alt+A+S" disabled>Start</button>
+          <button id="lm-kill" class="lm-control" type="button" aria-label="Stop model" title="Stop model · Alt+A+K" hidden>Stop</button>
+          <button id="lm-new" class="lm-icon-button" type="button" aria-label="New chat" title="New chat">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+            <span class="lm-camouflage-label" aria-hidden="true">New</span>
+          </button>
+          <button id="lm-prompts-toggle" class="lm-icon-button" type="button" aria-label="Prompts" title="Saved prompts" aria-controls="lm-prompts" aria-expanded="false">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="12" height="14" rx="2"/><path d="M7 7h6m-6 3h6m-6 3h4"/></svg>
+            <span class="lm-camouflage-label" aria-hidden="true">Prompts</span>
+          </button>
+          <button id="lm-settings-toggle" class="lm-icon-button" type="button" aria-label="Model settings" title="Model settings" aria-controls="lm-settings" aria-expanded="false">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h5m4 0h5M3 10h9m4 0h1M3 15h2m4 0h8"/><circle cx="10" cy="5" r="2"/><circle cx="14" cy="10" r="2"/><circle cx="7" cy="15" r="2"/></svg>
+            <span class="lm-camouflage-label" aria-hidden="true">Settings</span>
+          </button>
+        </div>
+      </div>
     </div>
-    <button id="lm-run" class="lm-primary" title="Start model · Alt+A+S" disabled>Start</button>
-    <button id="lm-kill" class="lm-control" title="Stop model · Alt+A+K" hidden>Stop</button>
-    <button id="lm-new" class="lm-icon-button" aria-label="New chat" title="New chat">+</button>
-    <button id="lm-prompts-toggle" class="lm-control" type="button" aria-controls="lm-prompts" aria-expanded="false">Prompts</button>
-    <button id="lm-settings-toggle" class="lm-icon-button" aria-label="Model settings" aria-controls="lm-settings" aria-expanded="false" title="Model settings"><span aria-hidden="true">⋯</span></button>
   </div>
+  <div class="lm-panels">
   <section id="lm-prompts" class="lm-settings lm-prompts" aria-labelledby="lm-prompts-heading" hidden>
     <div class="lm-prompts-header">
       <h2 id="lm-prompts-heading">Saved prompts</h2>
@@ -70,26 +88,48 @@
     </form>
     <p id="lm-prompt-feedback" role="status" hidden></p>
   </section>
-  <div id="lm-settings" class="lm-settings" hidden>
-    <h2>Model settings</h2>
-    <label for="lm-context">Context length</label>
-    <form id="lm-context-form" class="lm-context-row">
-      <input id="lm-context" type="number" inputmode="numeric" min="512" max="32768" step="1" value="4096" required aria-describedby="lm-context-help">
-      <button class="lm-control" id="lm-context-apply" type="submit">Apply</button>
-    </form>
-    <p id="lm-context-help">512–32,768 tokens for chat and replies. Start with 4,096. Increase it if your notebook and reply won’t fit.</p>
-    <div class="lm-backend-settings">
-      <div class="lm-actions">
-        <button id="lm-benchmark" class="lm-control" type="button" disabled>Compare CPU and Vulkan</button>
-        <button id="lm-use-cpu" class="lm-control" type="button" hidden>Use CPU</button>
+  <section id="lm-settings" class="lm-settings" aria-labelledby="lm-settings-heading" hidden>
+    <h2 id="lm-settings-heading">Model settings</h2>
+    <form id="lm-context-form">
+      <label for="lm-context">Context length</label>
+      <div class="lm-context-row">
+        <input id="lm-context" type="number" inputmode="numeric" min="512" max="32768" step="1" value="4096" required aria-describedby="lm-context-help">
+        <button class="lm-control" id="lm-context-apply" type="submit">Apply</button>
       </div>
-      <p id="lm-backend" role="status">CPU by default. Compare with your selected model.</p>
+      <p id="lm-context-help">512–32,768 tokens shared by the conversation and reply.</p>
+    </form>
+    <form id="lm-generation-form" class="lm-settings-section">
+      <h3>Reply settings</h3>
+      <div class="lm-setting-fields">
+        <label>Temperature<input id="lm-temperature" type="number" min="0" max="2" step="0.01" value="0.2" required></label>
+        <label>Top P<input id="lm-top-p" type="number" min="0.01" max="1" step="0.01" value="0.95" required></label>
+        <label>Max reply tokens<input id="lm-reply-tokens" type="number" min="1" max="32768" step="1" value="4096" required></label>
+        <label>Thinking<select id="lm-thinking" aria-describedby="lm-thinking-help"><option value="default">Model default</option><option value="on">Think</option><option value="off">No think</option></select></label>
+      </div>
+      <p id="lm-thinking-help">Thinking requires a model with a compatible chat template.</p>
+      <button id="lm-generation-apply" class="lm-control" type="submit">Save reply settings</button>
+    </form>
+    <div class="lm-settings-section">
+      <h3>Hardware acceleration</h3>
+      <div class="lm-gpu-summary">
+        <p id="lm-gpu-availability" role="status">Checking for Vulkan GPUs…</p>
+        <ul id="lm-gpu-list" aria-label="Graphics adapters" hidden></ul>
+      </div>
+      <label for="lm-device">Inference device</label>
+      <select id="lm-device" aria-describedby="lm-gpu-availability lm-active-device lm-backend"><option value="auto">Automatic</option><option value="cpu">CPU</option></select>
+      <p id="lm-active-device" role="status">Model stopped</p>
+      <p id="lm-backend" role="status" hidden></p>
+      <div class="lm-actions lm-gpu-actions">
+        <button id="lm-scan-gpus" class="lm-control" type="button">Rescan GPUs</button>
+        <button id="lm-benchmark" class="lm-control" type="button" disabled>Compare CPU and GPU</button>
+      </div>
     </div>
-    <div class="lm-actions lm-settings-actions">
-      <button id="lm-settings-browse" class="lm-control" type="button">Browse…</button>
-      <button id="lm-rescan" class="lm-control" type="button">Scan</button>
+    <div class="lm-actions lm-settings-section">
+      <button id="lm-settings-browse" class="lm-control" type="button">Browse models…</button>
+      <button id="lm-rescan" class="lm-control" type="button">Rescan</button>
       <button id="lm-download-qwen" class="lm-text-button" type="button">Download Qwen · 986 MB</button>
     </div>
+  </section>
   </div>
   <div id="lm-main" class="lm-main">
     <div id="lm-setup" class="lm-setup">
@@ -115,6 +155,20 @@
   <form id="lm-chat-form" class="lm-composer-wrap">
     <div class="lm-composer"><textarea id="prompt-textarea" rows="2" placeholder="Message the model…" aria-label="Message the model" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="soft"></textarea><div class="lm-composer-tools"><button id="lm-paste" class="lm-text-button" type="button" aria-label="Paste text or code">Paste</button><button id="lm-clear" class="lm-text-button" type="button" aria-label="Clear draft" title="Clear draft" hidden>Clear</button><span id="lm-count" class="lm-count">0 characters</span><button id="lm-send" class="lm-send" type="submit" aria-label="Send message" disabled>↑</button><button id="lm-stop" class="lm-stop" type="button" hidden>Stop reply</button></div></div>
   </form>
+  <div id="lm-clipboard-menu" class="lm-clipboard-menu" role="group" aria-label="Clipboard actions" hidden>
+    <button id="lm-context-copy" type="button">Copy</button>
+    <button id="lm-context-paste" type="button">Paste</button>
+  </div>
+  <dialog id="lm-confirm" class="lm-confirm" aria-labelledby="lm-confirm-title" aria-describedby="lm-confirm-description">
+    <form method="dialog">
+      <h2 id="lm-confirm-title"></h2>
+      <p id="lm-confirm-description"></p>
+      <div class="lm-actions">
+        <button class="lm-control" id="lm-confirm-cancel" type="submit" value="cancel" autofocus>Cancel</button>
+        <button class="lm-primary" id="lm-confirm-accept" type="submit" value="accept"></button>
+      </div>
+    </form>
+  </dialog>
 </section>
 <section id="chatgpt" class="page web-page" hidden><div class="content-slot"></div></section>
 <div class="popup-modal-layer" id="popup" hidden><div class="popup-modal-bar"><span class="popup-modal-title">Popup / Sign In</span><button class="popup-close-btn" id="popup-close" aria-label="Close popup"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div><div id="popup-slot" class="content-slot"></div></div>

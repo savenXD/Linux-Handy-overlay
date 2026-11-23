@@ -42,6 +42,6 @@ void         input_notify_native_click(GdkEventButton *event);
 void         input_notify_overlay_hidden(void);
 
 void         input_handle_raw_key(int keycode, bool is_press);
-void         input_handle_raw_button(int button, bool is_press, int root_x, int root_y);
+void         input_handle_raw_button(int button, bool is_press, int root_x, int root_y, guint32 time);
 
 #endif /* INPUT_H */

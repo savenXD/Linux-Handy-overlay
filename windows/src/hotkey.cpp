@@ -300,7 +300,7 @@ LRESULT CALLBACK LowLevelMouseProc(int code, WPARAM wp, LPARAM lp) {
             // even while UI rendering is briefly stalled. UI ends the session.
             if (!inside)
                 InterlockedExchange(&g_typingTarget, 0);
-            PostMessageW(g_target, WM_CRONQ_CLICK, inside ? 1 : 0, MAKELPARAM(ms->pt.x, ms->pt.y));
+            PostMessageW(g_target, WM_CRONQ_CLICK, inside ? wp : 0, MAKELPARAM(ms->pt.x, ms->pt.y));
         }
     }
     return CallNextHookEx(nullptr, code, wp, lp);
@@ -1171,7 +1171,7 @@ void Dispatch(Id id, HWND source) {
             lm::StartSelected();
             break;
         case Id::LmStop:
-            lm::Stop();
+            overlay::ConfirmLmAction("stop", lm::Stop);
             break;
         case Id::Toggle:
             overlay::Toggle();
@@ -1222,7 +1222,7 @@ void Dispatch(Id id, HWND source) {
         case Id::Lock:
             god_copy::Cleanup();
             input::ReleaseGrab();
-            overlay::Hide();
+            overlay::HideImmediately();
             break;
         case Id::Unlock:
             overlay::Show();

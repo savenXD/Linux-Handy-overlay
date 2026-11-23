@@ -35,7 +35,7 @@
 #define WM_CRONQ_WEBVIEW_RECOVER (WM_APP + 8)
 #define WM_CRONQ_INPUT_STATE (WM_APP + 10)  // 1=unavailable, 2=shared fallback; 0=health refresh
 #define WM_CRONQ_SNAP_DONE (WM_APP + 9)      // lParam = snap job from the capture worker
-#define WM_CRONQ_CLICK (WM_APP + 5)   // wParam = isInside (1/0)
+#define WM_CRONQ_CLICK (WM_APP + 5)   // wParam = button-down message if inside, 0 otherwise
 #define WM_CRONQ_KEY \
     (WM_APP + 6)  // wParam = vk; lParam: down bit 0, CDP modifiers bits 1-4, locks 6-7, scan 16-23, extended
                   // 24, repeat 25

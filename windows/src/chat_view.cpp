@@ -874,9 +874,12 @@ ICoreWebView2* GetCurrentKeyTarget() {
 #endif
 
 #ifdef CRONQ_WEBVIEW2
-static bool HoverAllowed(int index,POINT point) {
+static unsigned g_editorClickGeneration = 0;
+static bool g_editorClickPending = false;
+
+static bool EditorActivationAllowed(int index, POINT point) {
     if(g_shuttingDown||!overlay::IsVisible()||hotkey::IsLocked()||
-       input::GetGhostMode()!=input::GhostMode::Off||input::GetTypingTarget()!=input::TypingTarget::None||
+       input::GetGhostMode()!=input::GhostMode::Off||
        (g_app!="chatgpt"&&g_app!="lm"&&g_app!="hardware"&&!HasPopup())||index!=(HasPopup()?kPopup:ActiveIndex()))return false;
     auto& view=g.views[index];
     if(!view.core||!view.host||!IsWindowVisible(view.host))return false;
@@ -890,6 +893,50 @@ static bool HoverAllowed(int index,POINT point) {
     RECT bounds{};GetClientRect(view.host,&bounds);ScreenToClient(view.host,&point);
     return PtInRect(&bounds,point)!=FALSE;
 }
+
+static void RequestEditorAt(int index, POINT point, bool click) {
+    auto& view=g.views[index];
+    if (!EditorActivationAllowed(index, point)) return;
+    RECT bounds{};GetClientRect(view.host,&bounds);
+    POINT local=point;ScreenToClient(view.host,&local);
+    static const char *script=
+#include "../../shared/hover_focus_script.inc"
+    ;
+    std::string js = std::string("(()=>{if(!") + script + "(" + std::to_string(local.x) + "," +
+        std::to_string(local.y) + "," + std::to_string(bounds.right) + "," + std::to_string(bounds.bottom) +
+        "))return 0;const s=window.__cronqInputLease;return s?.ready&&s.bound===document.activeElement?1:2;})()";
+    const auto controller = view.generation;
+    const auto session = input_delivery::Generation();
+    const auto clickGeneration = g_editorClickGeneration;
+    if (click) g_editorClickPending = true;
+    else view.hoverPending = true;
+    auto done = MakeHandler<ICoreWebView2ExecuteScriptCompletedHandler, HRESULT, LPCWSTR>(
+        [index, controller, session, clickGeneration, point, click](HRESULT hr, LPCWSTR result) -> HRESULT {
+            if (click && clickGeneration == g_editorClickGeneration)
+                g_editorClickPending = false;
+            if (!click && Live(index, controller))
+                g.views[index].hoverPending = false;
+            if (!Live(index, controller) || session != input_delivery::Generation() ||
+                clickGeneration != g_editorClickGeneration || FAILED(hr) || !result ||
+                (wcscmp(result, L"1") && wcscmp(result, L"2")) || !EditorActivationAllowed(index, point))
+                return S_OK;
+
+            POINT now{};
+            if (!click && (!GetCursorPos(&now) || now.x != point.x || now.y != point.y))
+                return S_OK;
+            if (input::GetTypingTarget() == input::TypingTarget::None) {
+                input::SetTypingTarget(input::TypingTarget::Overlay);
+            } else if (click && wcscmp(result, L"2") == 0) {
+                input_delivery::Boundary();
+                PrepareTypingTarget();
+            }
+            return S_OK;
+        });
+    if (FAILED(view.core->ExecuteScript(Widen(js).c_str(), done.Get()))) {
+        if (click) g_editorClickPending = false;
+        else view.hoverPending = false;
+    }
+}
 #endif
 
 void CheckTypingHover() {
@@ -898,39 +945,23 @@ void CheckTypingHover() {
     POINT point{};
     if(!GetCursorPos(&point))return;
     if(point.x==previous.x&&point.y==previous.y)return;
-    if(g_shuttingDown||!overlay::IsVisible()||hotkey::IsLocked()||
-       input::GetGhostMode()==input::GhostMode::On||input::GetTypingTarget()!=input::TypingTarget::None||
-       (g_app!="chatgpt"&&g_app!="lm"&&g_app!="hardware"&&!HasPopup()))return;
+    if(g_editorClickPending || input::GetTypingTarget()!=input::TypingTarget::None)return;
     int index=HasPopup()?kPopup:ActiveIndex();
-    auto& view=g.views[index];
-    if(view.hoverPending)return;
+    if(g.views[index].hoverPending)return;
     previous=point;
-    if(!HoverAllowed(index,point))return;
-    RECT bounds{};GetClientRect(view.host,&bounds);
-    POINT local=point;ScreenToClient(view.host,&local);
-    if(!PtInRect(&bounds,local))return;
-    static const char *script=
-#include "../../shared/hover_focus_script.inc"
-    ;
-    std::string js=std::string(script)+"("+std::to_string(local.x)+","+std::to_string(local.y)+","+
-        std::to_string(bounds.right)+","+std::to_string(bounds.bottom)+")";
-    unsigned generation=view.generation;
-    view.hoverPending=true;
-    auto done = MakeHandler<ICoreWebView2ExecuteScriptCompletedHandler, HRESULT, LPCWSTR>(
-        [index, generation, point](HRESULT hr, LPCWSTR result) -> HRESULT {
-            if (Live(index, generation))
-                g.views[index].hoverPending = false;
-            POINT now{};
-            if (!Live(index, generation) || FAILED(hr) || !result || wcscmp(result, L"true") || !GetCursorPos(&now) ||
-                now.x != point.x || now.y != point.y || !overlay::IsVisible() || hotkey::IsLocked() ||
-                input::GetGhostMode() != input::GhostMode::Off || input::GetTypingTarget() != input::TypingTarget::None)
-                return S_OK;
-            if (HoverAllowed(index, now))
-                input::SetTypingTarget(input::TypingTarget::Overlay);
-            return S_OK;
-        });
-    if (FAILED(view.core->ExecuteScript(Widen(js).c_str(), done.Get())))
-        view.hoverPending = false;
+    RequestEditorAt(index, point, false);
+#endif
+}
+
+void CheckTypingClick(POINT point, bool leftClickInBounds) {
+#ifdef CRONQ_WEBVIEW2
+    ++g_editorClickGeneration;
+    g_editorClickPending = false;
+    if (leftClickInBounds)
+        RequestEditorAt(HasPopup() ? kPopup : ActiveIndex(), point, true);
+#else
+    (void)point;
+    (void)leftClickInBounds;
 #endif
 }
 

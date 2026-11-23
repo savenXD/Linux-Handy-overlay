@@ -30,6 +30,7 @@ bool IsReady() { return g_ready; }
 void Reset() {
     g_ready = false;
     g_queue.clear();
+    overlay::ClearLmConfirmation();
 }
 void PostToUi(const std::string& msg) {
     if (!chat_view::IsAvailable()) return;
@@ -164,6 +165,12 @@ void OnMessage(const std::string& text) {
         }
     } else if (type == "hardware-scan") {
         if (std::string(overlay::CurrentApp()) == "hardware") lm::ScanHardware();
+    } else if (type == "lm-confirm-response") {
+        int requestId;
+        if (Number(m, "requestId", &requestId))
+            overlay::ResolveLmConfirmation(requestId, m["accepted"] == "true");
+    } else if (type == "lm-unload") {
+        if (std::string(overlay::CurrentApp()) == "lm") overlay::ConfirmLmAction("stop", lm::Stop);
     } else if (type.rfind("lm-",0)==0) {
         if(std::string(overlay::CurrentApp())=="lm")lm::OnMessage(m);
     } else if (type == "nav") {

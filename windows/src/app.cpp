@@ -168,15 +168,17 @@ LRESULT OnAppMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             return 0;
         }
         case WM_CRONQ_CLICK: {
+            POINT pt = {static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
             bool inside = wParam != 0;
             if (inside) {
                 // Same hit test Windows uses for the click itself: colour-keyed (camouflage) pixels,
                 // click-through mode and windows stacked above the overlay all resolve elsewhere.
-                POINT pt = {static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
                 HWND hit = WindowFromPoint(pt);
                 inside = hit && GetAncestor(hit, GA_ROOT) == overlay::Hwnd();
             }
             input::OnMouseClick(inside);
+            // The editor hit test also covers transparent camouflage pixels.
+            chat_view::CheckTypingClick(pt, wParam == WM_LBUTTONDOWN);
             return 0;
         }
         case WM_CRONQ_KEY:

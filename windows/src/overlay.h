@@ -2,6 +2,7 @@
 #pragma once
 
 #include "common.h"
+#include <functional>
 
 namespace cronq {
 namespace overlay {
@@ -19,6 +20,10 @@ HWND Hwnd();
 
 void Show();
 void Hide();
+void HideImmediately(); // Lock must hide immediately.
+void ConfirmLmAction(const char* action, std::function<void()> confirmed);
+void ResolveLmConfirmation(int requestId, bool accepted);
+void ClearLmConfirmation();
 void Toggle();
 bool IsVisible();
 // Reconcile native state with the user's show/hide intent, without activation.

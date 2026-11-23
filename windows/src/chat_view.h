@@ -29,6 +29,7 @@ bool TypingBindingReady();
 void CheckTypingBinding(std::function<void(bool)> done);
 void DispatchBufferedKey(WPARAM vk, LPARAM packed, bool clipboard, std::function<void(bool)> done);
 void CheckTypingHover();
+void CheckTypingClick(POINT point, bool leftClickInBounds);
 void DispatchKeyEvent(WPARAM vk, LPARAM lParam);
 void DispatchClipboardAction(WPARAM vk, LPARAM lParam);
 void PasteImageOrText();

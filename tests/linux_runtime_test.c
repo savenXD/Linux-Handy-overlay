@@ -244,6 +244,33 @@ int main(int argc,char **argv) {
         check("all hover targets preserve OS focus",focus()==original);
         input_release_grab();eval(view,"document.getElementById('hover-extra').remove()");
     }
+    eval(view,"document.body.insertAdjacentHTML('beforeend', \"<input id='click-editor' value='abcd' style='position:fixed;left:200px;top:100px;width:100px;height:40px'>\")");
+    XTestFakeMotionEvent(dpy,-1,700,130,CurrentTime);XFlush(dpy);pump(60);
+    XTestFakeMotionEvent(dpy,-1,px+220,py+120,CurrentTime);XFlush(dpy);pump(250);
+    input_release_grab();
+    XTestFakeButtonEvent(dpy,1,True,CurrentTime);XTestFakeButtonEvent(dpy,1,False,CurrentTime);XFlush(dpy);
+    for(int n=0;n<100&&input_get_typing_target()!=TYPING_TARGET_OVERLAY;n++)pump(10);
+    check("click without mouse movement enables typing in the selected field",
+          input_get_typing_target()==TYPING_TARGET_OVERLAY &&
+          !strcmp(eval(view,"document.activeElement.id"),"click-editor"));
+    key(XK_End,true);key(XK_End,false);key(XK_BackSpace,true);key(XK_BackSpace,false);
+    key(XK_x,true);key(XK_x,false);
+    check("clicked overlay field supports editing while desktop entry keeps focus",
+          !strcmp(eval(view,"document.getElementById('click-editor').value"),"abcx") &&
+          !strcmp(gtk_entry_get_text(GTK_ENTRY(entry)),"") && focus()==original);
+    input_release_grab();
+    Display *pointer_owner = XOpenDisplay(NULL);
+    int pointer_grab = XGrabPointer(pointer_owner, DefaultRootWindow(pointer_owner), False,
+                                    ButtonPressMask | ButtonReleaseMask, GrabModeAsync, GrabModeAsync,
+                                    None, None, CurrentTime);
+    check("fixture holds a foreign pointer grab", pointer_grab == GrabSuccess);
+    XTestFakeButtonEvent(dpy,1,True,CurrentTime);XTestFakeButtonEvent(dpy,1,False,CurrentTime);XFlush(dpy);
+    for(int n=0;n<100&&input_get_typing_target()!=TYPING_TARGET_OVERLAY;n++)pump(10);
+    XUngrabPointer(pointer_owner, CurrentTime);
+    XCloseDisplay(pointer_owner);
+    check("click fallback enables typing despite a foreign pointer grab",
+          input_get_typing_target()==TYPING_TARGET_OVERLAY && focus()==original);
+    input_release_grab();eval(view,"document.getElementById('click-editor').remove()");
     XTestFakeMotionEvent(dpy,-1,700,130,CurrentTime);XFlush(dpy);pump(80);
     gtk_entry_set_text(GTK_ENTRY(entry),"");chord(XK_m);
     check("Alt+M enables overlay capture",input_get_typing_target()==TYPING_TARGET_OVERLAY && input_get_grab_status()==GRAB_STATUS_ACTIVE);

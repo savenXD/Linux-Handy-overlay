@@ -8,6 +8,7 @@ void OnMessage(const std::map<std::string, std::string>& message);
 void Drain();
 void ScanHardware();
 void Cleanup();
+bool ChatActive();
 void StartSelected();
 void Stop();
 }

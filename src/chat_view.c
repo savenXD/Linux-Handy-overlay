@@ -34,6 +34,8 @@ static const char *s_chatgpt_enter_script =
 
 static void on_load_changed(WebKitWebView *web_view, WebKitLoadEvent load_event, gpointer user_data) {
     (void)user_data;
+    if (load_event == WEBKIT_LOAD_STARTED && web_view == chat_view_get_active_view())
+        chat_view_cancel_editor_request();
     if(load_event==WEBKIT_LOAD_COMMITTED) {
         const char *uri=webkit_web_view_get_uri(web_view);
         if(uri && *uri)g_object_set_data_full(G_OBJECT(web_view),"cronq-last-uri",g_strdup(uri),g_free);
@@ -334,11 +336,28 @@ void chat_view_apply_theme(int mode) {
 static const char *s_hover_focus_script =
 #include "../shared/hover_focus_script.inc"
 ;
-typedef struct { WebKitWebView *view; int x,y; } HoverRequest;
+typedef struct {
+    guint generation;
+    int x, y;
+    gboolean click;
+} EditorRequest;
+
+static guint s_editor_request_generation;
+static gboolean s_editor_click_pending;
+
+void chat_view_cancel_editor_request(void) {
+    ++s_editor_request_generation;
+    s_editor_click_pending = FALSE;
+}
+
+static gboolean editor_activation_allowed(WebKitWebView *view) {
+    return gtk_widget_get_mapped(GTK_WIDGET(view)) && overlay_is_visible() && !hotkey_is_locked() &&
+           input_get_ghost_mode() == GHOST_MODE_OFF && chat_view_get_active_view() == view &&
+           input_get_typing_target() == TYPING_TARGET_NONE;
+}
+
 static gboolean hover_pointer(WebKitWebView *view,int *x,int *y) {
     GtkWidget *widget=GTK_WIDGET(view);
-    if(!gtk_widget_get_mapped(widget)||!overlay_is_visible()||hotkey_is_locked()||
-       input_get_ghost_mode()==GHOST_MODE_ON||chat_view_get_active_view()!=view) return FALSE;
     GdkWindow *window=gtk_widget_get_window(widget);
     if(!window)return FALSE;
     GdkSeat *seat=gdk_display_get_default_seat(gtk_widget_get_display(widget));
@@ -353,29 +372,63 @@ static gboolean hover_pointer(WebKitWebView *view,int *x,int *y) {
     if(wx<0||wy<0||wx>=gtk_widget_get_allocated_width(widget)||wy>=gtk_widget_get_allocated_height(widget))return FALSE;
     *x=wx;*y=wy;return TRUE;
 }
-static void hover_finished(GObject *object,GAsyncResult *result,gpointer data) {
-    HoverRequest *request=data;GError *error=NULL;
-    JSCValue *value=webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(object),result,&error);
-    int x,y;
-    if(value&&jsc_value_to_boolean(value)&&hover_pointer(request->view,&x,&y)&&
-       x==request->x&&y==request->y&&input_get_typing_target()==TYPING_TARGET_NONE)
-        input_set_typing_target(TYPING_TARGET_OVERLAY);
-    if(value)g_object_unref(value);
-    g_clear_error(&error);g_object_unref(request->view);g_free(request);
+static void editor_request_finished(GObject *object, GAsyncResult *result, gpointer data) {
+    WebKitWebView *view = WEBKIT_WEB_VIEW(object);
+    EditorRequest *request = data;
+    JSCValue *value = webkit_web_view_evaluate_javascript_finish(view, result, NULL);
+    if (request->generation == s_editor_request_generation) {
+        s_editor_click_pending = FALSE;
+        int x, y;
+        if (value && jsc_value_to_boolean(value) && editor_activation_allowed(view) &&
+            (request->click || (hover_pointer(view, &x, &y) && x == request->x && y == request->y)))
+            input_set_typing_target(TYPING_TARGET_OVERLAY);
+    }
+    g_clear_object(&value);
+    g_free(request);
+}
+
+static void request_editor_at(WebKitWebView *view, int x, int y, gboolean click) {
+    GtkWidget *widget = GTK_WIDGET(view);
+    int width = gtk_widget_get_allocated_width(widget);
+    int height = gtk_widget_get_allocated_height(widget);
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+
+    EditorRequest *request = g_new(EditorRequest, 1);
+    *request = (EditorRequest){++s_editor_request_generation, x, y, click};
+    s_editor_click_pending = click;
+    char *script = g_strdup_printf("%s(%d,%d,%d,%d)", s_hover_focus_script, x, y, width, height);
+    webkit_web_view_evaluate_javascript(view, script, -1, NULL, NULL, NULL, editor_request_finished, request);
+    g_free(script);
+}
+
+static gboolean on_editor_button_press(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+    (void)data;
+    input_notify_native_click(event);
+    WebKitWebView *view = WEBKIT_WEB_VIEW(widget);
+    if (event->type != GDK_BUTTON_PRESS || event->button != 1 || !editor_activation_allowed(view))
+        return FALSE;
+
+    int origin_x, origin_y;
+    gdk_window_get_origin(gtk_widget_get_window(widget), &origin_x, &origin_y);
+    if (!gtk_widget_get_has_window(widget)) {
+        GtkAllocation allocation;
+        gtk_widget_get_allocation(widget, &allocation);
+        origin_x += allocation.x;
+        origin_y += allocation.y;
+    }
+    request_editor_at(view, event->x_root - origin_x, event->y_root - origin_y, TRUE);
+    return FALSE;
 }
 static void on_mouse_target_changed(WebKitWebView *view,WebKitHitTestResult *hit,guint modifiers,gpointer data) {
     (void)modifiers;(void)data;
     int x,y;
     GdkPoint *last=g_object_get_data(G_OBJECT(view),"cronq-hover-point");
     if(!last){last=g_new(GdkPoint,1);last->x=last->y=-1;g_object_set_data_full(G_OBJECT(view),"cronq-hover-point",last,g_free);}
-    if(!hover_pointer(view,&x,&y)){last->x=last->y=-1;return;}
+    if(!editor_activation_allowed(view)||!hover_pointer(view,&x,&y)){last->x=last->y=-1;return;}
     if(last->x==x&&last->y==y)return;
     last->x=x;last->y=y;
-    if(!webkit_hit_test_result_context_is_editable(hit)||input_get_typing_target()!=TYPING_TARGET_NONE||!hover_pointer(view,&x,&y))return;
-    HoverRequest *request=g_new0(HoverRequest,1);request->view=g_object_ref(view);request->x=x;request->y=y;
-    char *script=g_strdup_printf("%s(%d,%d,%d,%d)",s_hover_focus_script,x,y,
-        gtk_widget_get_allocated_width(GTK_WIDGET(view)),gtk_widget_get_allocated_height(GTK_WIDGET(view)));
-    webkit_web_view_evaluate_javascript(view,script,-1,NULL,NULL,NULL,hover_finished,request);g_free(script);
+    if(!s_editor_click_pending && webkit_hit_test_result_context_is_editable(hit))
+        request_editor_at(view, x, y, FALSE);
 }
 
 static gboolean deny_context_menu(WebKitWebView *view,WebKitContextMenu *menu,GdkEvent *event,WebKitHitTestResult *hit,gpointer data) {
@@ -404,6 +457,7 @@ static void configure_webview(WebKitWebView *view, const AppConfig *cfg) {
 
     chat_view_theme_view(view);
     g_signal_connect(view,"mouse-target-changed",G_CALLBACK(on_mouse_target_changed),NULL);
+    g_signal_connect(view,"button-press-event",G_CALLBACK(on_editor_button_press),NULL);
     g_signal_connect(view,"context-menu",G_CALLBACK(deny_context_menu),NULL);
     g_signal_connect(view,"permission-request",G_CALLBACK(deny_permission),NULL);
     g_signal_connect(view,"script-dialog",G_CALLBACK(dismiss_script_dialog),NULL);

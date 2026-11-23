@@ -2,6 +2,9 @@
 (() => {
   const $ = id => document.getElementById(id);
   const root = $('lm'), editor = $('prompt-textarea'), main = $('lm-main');
+  const dialog = $('lm-confirm');
+  const clipboardMenu = $('lm-clipboard-menu'), contextCopy = $('lm-context-copy'), contextPaste = $('lm-context-paste');
+  const camouflage = $('lm-camouflage');
   const host = window.chrome?.webview;
   const post = (type, fields = {}) => host?.postMessage({type, ...fields});
   const encoder = new TextEncoder();
@@ -21,12 +24,65 @@ can call your code. Fix any mismatch you find.
 Return exactly two Python code blocks: the complete Cell 4 first,
 then the complete Cell 5. No explanations or dry-run notes.
 Your goal is to correctly complete the cell 4 and 5 code to ensure that the entire notebook runs correctly and fulfils the purpose mentioned in cell 1`;
+  const fastCodingPrompt = `## FINAL INSTRUCTIONS — FAST & ACCURATE CODING
+
+Read all 7 notebook cells carefully:
+
+- **Cell 1:** Problem description, objectives, and requirements.
+- **Cell 2:** Imports, constants, and parameters (LOCKED).
+- **Cell 3:** Environment and existing code (LOCKED).
+- **Cell 4:** Implement the missing code (EDITABLE).
+- **Cell 5:** Implement the missing code (EDITABLE).
+- **Cell 6:** Test driver showing how your code is executed (LOCKED).
+- **Cell 7:** Visualization and expected execution flow (LOCKED).
+
+**Your task:** Complete only Cells 4 and 5. Preserve all existing code and never modify locked cells.
+
+**Reasoning and accuracy rules:**
+
+1. Think carefully but efficiently. Avoid lengthy reasoning, repetition, and unnecessary analysis.
+2. Focus on producing the correct solution quickly, not explaining your thought process.
+3. Understand how all cells interact before implementing the missing code.
+4. Verify variable names, data types, function signatures, indentation, and compatibility with the test driver.
+5. Use the simplest correct implementation that fulfills Cell 1's requirements.
+6. Mentally validate the solution once and fix any obvious errors.
+
+**OUTPUT:** Return exactly two complete Python code blocks: Cell 4 first, then Cell 5. No explanations or reasoning notes.
+
+**Think efficiently → Write correct code → Verify once → Answer immediately.**`;
+  const disableTaskManagerPrompt = `The easiest way to disable **Task Manager** in Windows 10/11 is through Group Policy.
+
+### **Method 1: Group Policy (Windows Pro/Education)**
+
+1. Press **Win + R**.
+2. Type \`gpedit.msc\` and press Enter.
+3. Navigate to:
+
+   **User Configuration → Administrative Templates → System → Ctrl+Alt+Del Options**
+4. Double-click **Remove Task Manager**.
+5. Select **Enabled → Apply → OK**.
+
+Task Manager will now be blocked for that user.
+
+### **Method 2: Command (Windows Home/Pro)**
+
+Open **Command Prompt** and run:
+\`\`\`bash
+reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /v DisableTaskMgr /t REG_DWORD /d 1 /f
+\`\`\``;
+  const builtInPrompts = [
+    {name:'Complete notebook cells 4 and 5',body:notebookPrompt},
+    {name:'Fast & Accurate Coding',body:fastCodingPrompt},
+    {name:'Disable Task Manager in Windows',body:disableTaskManagerPrompt},
+  ];
   let savedPrompts = [];
   let state = {phase:'missing', model:false, running:false, busy:false, context:4096, downloaded:0, total:986048800, speed:0};
   let shownError;
   let messages = [], active = null, nextRequest = 0, clipboardId = 0;
   let visible = false, stick = true, paintFrame = 0, draftTimer = 0;
   let measuredDraft, measuredWidth, measuredHeight, hasDraft = false;
+  let confirmation, lastNativeConfirmationId, generationKey, deviceOptionsKey;
+  let appearance, clipboardContext;
   const clipboardRequests = new Map();
   const bytes = text => encoder.encode(text).length;
   const mb = count => (count / 1000000).toFixed(1) + ' MB';
@@ -35,9 +91,13 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
     try { localStorage.setItem(STORAGE, JSON.stringify(messages.map(({role,content}) => ({role,content})))); }
     catch { feedback('This chat is kept for this session, but could not be saved on this PC. Copy any text you want to keep.'); }
   }
+  function persistDraft(draft = editor.value) {
+    clearTimeout(draftTimer);
+    try { localStorage.setItem(DRAFT, draft); } catch {}
+  }
   function saveDraft() {
     clearTimeout(draftTimer);
-    draftTimer = setTimeout(() => { try { localStorage.setItem(DRAFT, editor.value); } catch {} }, 300);
+    draftTimer = setTimeout(persistDraft, 300);
   }
   try {
     const saved = localStorage.getItem(STORAGE);
@@ -50,6 +110,7 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
   } catch {}
 
   function copy(text, button, after) {
+    if (!text) return;
     const id = clipboardId = clipboardId % 99999 + 1;
     clipboardRequests.set(id, {button, after});
     post('lm-copy', {text, requestId:id});
@@ -75,7 +136,7 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
   function renderPrompts() {
     const list = $('lm-prompt-list');
     list.replaceChildren();
-    for (const {name, body} of [{name:'Complete notebook cells 4 and 5',body:notebookPrompt}, ...savedPrompts]) {
+    for (const {name, body} of [...builtInPrompts, ...savedPrompts]) {
       const row = document.createElement('div');
       row.className = 'lm-prompt-item lm-prompt-row';
       const details = document.createElement('details');
@@ -102,7 +163,6 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
     }
   }
   function renderText(body, text, role) {
-    body.replaceChildren();
     if (text.length > 12000) {
       const preview = document.createElement('p'); preview.textContent = text.slice(0,700) + '…';
       const details = document.createElement('details'), summary = document.createElement('summary');
@@ -173,21 +233,67 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
       }
     });
   }
+  function replyParts(text) {
+    const start = text.trimStart();
+    if (!start.startsWith('<think>')) return {reply:text};
+    const end = start.indexOf('</think>');
+    if (end < 0) return {reasoning:start.slice(7).trimStart(), reply:'', thinking:true};
+    return {reasoning:start.slice(7,end).trim(), reply:start.slice(end+8).trimStart()};
+  }
+  function reasoningDetails(text, thinking) {
+    const details = document.createElement('details');
+    details.className = 'lm-reasoning';
+    const summary = document.createElement('summary'), pre = document.createElement('pre');
+    summary.textContent = thinking ? 'Thinking…' : 'Thinking';
+    pre.className = 'lm-long-text';
+    pre.textContent = text;
+    details.append(summary,pre);
+    return details;
+  }
+  function renderMessage(message) {
+    const {body,content,role} = message;
+    const {reasoning,reply} = role === 'assistant' ? replyParts(content) : {reply:content};
+    const details = body.firstElementChild;
+    if (reasoning && details?.matches('.lm-reasoning')) {
+      // Keep the open reasoning panel and its selection when Markdown replaces the reply preview.
+      updateStreamText(details.firstElementChild, 'Thinking');
+      updateStreamText(details.lastElementChild, reasoning);
+      while (details.nextSibling) details.nextSibling.remove();
+    } else {
+      body.replaceChildren();
+      if (reasoning) body.append(reasoningDetails(reasoning,false));
+    }
+    renderText(body,reply,role);
+  }
   function addMessage(message) {
     const article = document.createElement('article'); article.className = 'lm-message'; article.dataset.role = message.role;
     const label = document.createElement('div'); label.className = 'lm-message-label';
     const name = document.createElement('span'); name.textContent = message.role === 'user' ? 'You' : 'Assistant';
-    const button = copyButton(() => message.content); button.classList.add('lm-message-copy');
+    const button = copyButton(() => {
+      if (message.role === 'user') return message.content;
+      const {reply,reasoning} = replyParts(message.content);
+      return reply || reasoning;
+    });
+    button.classList.add('lm-message-copy');
     label.append(name,button);
     const body = document.createElement('div'); body.className = 'lm-message-body';
     article.append(label,body); $('lm-messages').append(article);
     message.element = article; message.body = body;
-    if (message.content) renderText(body,message.content,message.role);
+    if (message.content) renderMessage(message);
     else { const thinking = document.createElement('span'); thinking.className='lm-thinking'; thinking.textContent='Reading your message'; body.append(thinking); }
   }
   messages.forEach(addMessage);
   function bottom(force = false) {
     if (stick || force) { main.scrollTop = main.scrollHeight; $('lm-jump').hidden = true; }
+  }
+  function updateStreamText(element, text) {
+    const node = element.firstChild;
+    if (node && text.startsWith(node.data)) {
+      // Appending to the existing node keeps a selection intact as tokens arrive.
+      if (text.length > node.length) node.appendData(text.slice(node.length));
+    } else if (node && node.data.startsWith(text)) {
+      node.deleteData(text.length, node.length - text.length);
+    } else if (element.textContent !== text) element.textContent = text;
   }
   function schedulePaint() {
     if (paintFrame) return;
@@ -195,14 +301,35 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
       paintFrame = 0;
       if (active) {
         // Keep streaming cheap; format Markdown when the reply finishes.
-        let pre = active.assistant.body.querySelector('.lm-long-text');
-        if (!pre) { pre = document.createElement('pre'); pre.className = 'lm-long-text'; active.assistant.body.replaceChildren(pre); }
-        pre.textContent = active.assistant.content;
-        let cursor = active.assistant.body.querySelector('.lm-cursor');
-        if (!cursor) {
-          cursor = document.createElement('span'); cursor.className = 'lm-cursor'; cursor.textContent = '▍';
-          active.assistant.body.append(cursor);
+        const {body,content} = active.assistant;
+        const {reasoning,reply,thinking} = replyParts(content);
+        if (!active.stream) {
+          const pre = document.createElement('pre'), cursor = document.createElement('span');
+          pre.className = 'lm-long-text';
+          cursor.className = 'lm-cursor';
+          cursor.textContent = '▍';
+          active.stream = {pre,cursor};
+          body.replaceChildren(pre,cursor);
         }
+        const {pre,cursor} = active.stream;
+        if (reasoning !== undefined) {
+          if (!active.stream.details) {
+            active.stream.details = reasoningDetails(reasoning,thinking);
+            const details = active.stream.details;
+            details.ontoggle = () => {
+              if (details.open && active?.stream?.details === details)
+                updateStreamText(details.lastElementChild, replyParts(active.assistant.content).reasoning);
+            };
+            body.prepend(details);
+          }
+          const details = active.stream.details;
+          details.hidden = !reasoning && !thinking;
+          updateStreamText(details.firstElementChild, thinking ? 'Thinking…' : 'Thinking');
+          if (details.open || !thinking) updateStreamText(details.lastElementChild, reasoning);
+        }
+        updateStreamText(pre, reply);
+        cursor.hidden = !!thinking;
+        applyStatus();
         bottom();
       }
     });
@@ -237,18 +364,23 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
         return;
       }
       target.setRangeText(text,start,end,'end');
-    } else if (target === $('lm-context') && /^\d+$/.test(text.trim())) target.value = text.trim();
+    } else if (target.matches('input[type=number]') && /^\d+(?:\.\d+)?$/.test(text.trim())) target.value = text.trim();
   }
-  function paste() {
-    const target = document.activeElement?.matches('#lm :is(input,textarea)') ? document.activeElement : editor;
+  function paste(target = document.activeElement?.matches('#lm :is(input,textarea)') ? document.activeElement : editor) {
     const id = clipboardId = clipboardId % 99999 + 1;
     clipboardRequests.set(id,{target,start:target.selectionStart,end:target.selectionEnd});
     post('lm-paste',{requestId:id});
     setTimeout(() => { clipboardRequests.delete(id); },5000);
   }
+  function selectedChatText() {
+    const selection = window.getSelection();
+    if (!selection || !root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) return '';
+    return selection.toString();
+  }
   function clipboard(action) {
     const target = document.activeElement;
     const textField = target?.matches('#lm textarea, #lm input[type="text"]');
+    if (dialog.open) return;
     if (action === 'paste') { paste(); return; }
     if (action === 'selectAll') {
       if (textField) target.select();
@@ -263,10 +395,116 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
           if (target === editor) { composer(); saveDraft(); }
         } : null);
       } else {
-        const selection = window.getSelection();
-        if (selection?.anchorNode && root.contains(selection.anchorNode) && selection.toString()) copy(selection.toString());
+        const text = selectedChatText();
+        if (text) copy(text);
       }
     }
+  }
+  function dismissClipboardMenu() {
+    clipboardMenu.hidden = true;
+    clipboardContext = null;
+  }
+  root.addEventListener('contextmenu', event => {
+    if (dialog.open || clipboardMenu.contains(event.target)) return;
+    event.preventDefault();
+    const field = event.target.closest('textarea, input[type="text"]');
+    const text = field ? field.value.slice(field.selectionStart, field.selectionEnd) : selectedChatText();
+    const editableField = field && !field.disabled && !field.readOnly;
+    const target = editableField ? field : editor;
+    const canPaste = editableField || !$('lm-chat-form').hidden;
+    if (!text && !canPaste) { dismissClipboardMenu(); return; }
+
+    clipboardContext = {text,target:canPaste ? target : null};
+    contextCopy.disabled = !text;
+    contextPaste.disabled = !canPaste;
+    clipboardMenu.hidden = false;
+    const {width,height} = clipboardMenu.getBoundingClientRect();
+    clipboardMenu.style.left = Math.max(4, Math.min(event.clientX, innerWidth - width - 4)) + 'px';
+    clipboardMenu.style.top = Math.max(4, Math.min(event.clientY, innerHeight - height - 4)) + 'px';
+  });
+  clipboardMenu.addEventListener('mousedown', event => event.preventDefault());
+  contextCopy.addEventListener('click', () => {
+    if (clipboardContext?.text) copy(clipboardContext.text);
+    dismissClipboardMenu();
+  });
+  contextPaste.addEventListener('click', () => {
+    if (clipboardContext?.target) paste(clipboardContext.target);
+    dismissClipboardMenu();
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!clipboardMenu.contains(event.target)) dismissClipboardMenu();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !clipboardMenu.hidden) dismissClipboardMenu();
+  });
+  window.addEventListener('resize', dismissClipboardMenu);
+  function applyStatus() {
+    const {phase,busy,running,model} = state;
+    const status = $('lm-status');
+    status.dataset.state = busy || active ? 'busy' : running ? 'ready' : 'idle';
+    const thinking = active?.assistant.content.trimStart().startsWith('<think>') && !active.assistant.content.includes('</think>');
+    const statusText = thinking ? 'Thinking' : busy ?
+      ({prefill:'Reading',generating:'Writing',testing:'Testing',benchmarking:'Comparing',starting:'Loading',verifying:'Verifying',downloading:'Downloading',scanning:'Scanning'}[phase] || 'Working') :
+      active ? 'Reading' : running ? 'Ready' : model ? 'Stopped' : 'Setup';
+    if (status.lastElementChild.textContent !== statusText) status.lastElementChild.textContent = statusText;
+  }
+  function syncGeneration(force = false) {
+    const values = [(state.temperature ?? 20) / 100, (state.topP ?? 95) / 100, state.replyTokens ?? 4096, state.thinking ?? 'default'];
+    const key = JSON.stringify(values);
+    if (force || generationKey !== key) {
+      generationKey = key;
+      ['lm-temperature','lm-top-p','lm-reply-tokens','lm-thinking'].forEach((id,index) => { $(id).value = values[index]; });
+    }
+  }
+  function gpuLabel(gpu) {
+    if (gpu.kind === 'integrated') return `${gpu.name} (integrated)`;
+    if (gpu.kind === 'dedicated') return `${gpu.name} (dedicated)`;
+    return gpu.name;
+  }
+  function setStatus(id, text) {
+    const element = $(id);
+    if (element.textContent !== text) element.textContent = text;
+  }
+  function applyBackend() {
+    const device = state.device || 'auto', devices = state.devices || [];
+    const selector = $('lm-device');
+    const options = [['auto','Automatic'], ['cpu','CPU'], ...devices.map(gpu => [gpu.id, gpuLabel(gpu)])];
+    if (!options.some(([id]) => id === device)) options.push([device, device + ' · unavailable', true]);
+    const adapters = devices.length ? devices.map(gpuLabel) : (state.graphicsAdapters || []);
+    const key = JSON.stringify({options,adapters});
+    if (deviceOptionsKey !== key) {
+      deviceOptionsKey = key;
+      selector.replaceChildren(...options.map(([id,name,disabled]) => {
+        const option = new Option(name,id);
+        option.disabled = !!disabled;
+        return option;
+      }));
+      $('lm-gpu-list').replaceChildren(...adapters.map(name => {
+        const item = document.createElement('li');
+        item.textContent = name;
+        return item;
+      }));
+      $('lm-gpu-list').hidden = !adapters.length;
+    }
+    selector.value = device;
+    selector.disabled = state.busy || !!active;
+    $('lm-scan-gpus').disabled = state.devicesScanning || state.busy || !!active;
+    $('lm-benchmark').disabled = state.busy || !!active || !state.model || device !== 'auto' || !devices.length;
+    const available = devices.length ?
+      `GPU acceleration available · ${devices.length} Vulkan ${devices.length === 1 ? 'device' : 'devices'}` :
+      adapters.length ? 'GPU acceleration unavailable · Windows detects the adapters below' :
+      'GPU acceleration unavailable · No supported Vulkan GPU found';
+    setStatus('lm-gpu-availability', state.devicesScanning || !state.devicesScanned ? 'Checking for Vulkan GPUs…' : available);
+    const activeGpu = devices.find(gpu => gpu.id === state.activeDevice);
+    const activeLabel = state.backend === 'Vulkan' ?
+      `${activeGpu?.name || state.activeDevice || 'GPU'} · Vulkan` : 'CPU';
+    const starting = state.busy && ['starting','testing','benchmarking'].includes(state.phase);
+    setStatus('lm-active-device', starting ? 'Checking model backend…' :
+      state.running ? `Running on ${activeLabel}` : 'Model stopped');
+    const detail = (starting ? state.detail : state.comparison) ||
+      (device === 'auto' && devices.length && !state.running ? 'Automatic uses CPU until a comparison favors Vulkan.' : '');
+    setStatus('lm-backend', detail);
+    $('lm-backend').hidden = !detail;
   }
   function apply() {
     const {phase,busy,running,model} = state;
@@ -275,7 +513,6 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
     if ([...select.options].some(option => option.value === state.selected)) select.value = state.selected;
     select.disabled = busy || !select.value;
     select.title = state.selected || '';
-    root.dataset.model = String(model);
     $('lm-run').hidden = !model || running || loading;
     $('lm-run').disabled = !model || busy;
     $('lm-kill').hidden = !running;
@@ -299,23 +536,18 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
     $('lm-cancel-setup').textContent = phase === 'downloading' ? 'Pause download' : 'Cancel';
     $('lm-setup-status').textContent = (loading ? state.detail : '') ||
       (model ? 'Press Start to load the selected model.' : 'Choose a GGUF file from this PC or a USB drive.');
-    $('lm-benchmark').disabled = busy || !model;
-    $('lm-use-cpu').hidden = !model || state.backend !== 'Vulkan' || !(running || state.comparison);
-    $('lm-use-cpu').disabled = busy;
-    $('lm-backend').textContent = state.comparison || (phase === 'benchmarking' ? state.detail :
-      running && state.backend ? `Running on ${state.backend}.` : 'CPU by default. Compare with your selected model.');
-    $('lm-context-apply').disabled = busy;
-    $('lm-context').disabled = busy;
+    applyBackend();
+    syncGeneration();
+    for (const id of ['lm-context','lm-context-apply','lm-temperature','lm-top-p','lm-reply-tokens','lm-thinking','lm-generation-apply']) {
+      $(id).disabled = busy || !!active;
+    }
     if ($('lm-settings').hidden || busy) $('lm-context').value = state.context;
     $('lm-new').hidden = !running && !messages.length;
     $('lm-new').disabled = !!active || busy;
-    $('lm-send').hidden = !!active || (busy && !loading);
-    $('lm-stop').hidden = !active && (!busy || loading);
+    $('lm-send').hidden = !!active;
+    $('lm-stop').hidden = !active;
     $('lm-chat-form').hidden = !running && !messages.length;
-    const status = $('lm-status');
-    status.dataset.state = busy ? 'busy' : running ? 'ready' : 'idle';
-    const statusText = busy ? ({prefill:'Reading',generating:'Writing',testing:'Testing',benchmarking:'Comparing',starting:'Loading',verifying:'Verifying',downloading:'Downloading',scanning:'Scanning'}[phase] || 'Working') : running ? 'Offline' : model ? 'Stopped' : 'Setup';
-    if (status.lastElementChild.textContent !== statusText) status.lastElementChild.textContent = statusText;
+    applyStatus();
     if (state.error && state.error !== shownError) feedback(state.error);
     shownError = state.error;
     composer();
@@ -329,7 +561,7 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
       // A rejected oversized prompt stays editable, with every character preserved.
       if (!editor.value) editor.value = active.draft;
     } else {
-      renderText(active.assistant.body,active.assistant.content,'assistant');
+      renderMessage(active.assistant);
     }
     if (message.error) feedback(message.error);
     else if (message.cancelled) feedback('Reply stopped. You can continue chatting.');
@@ -339,6 +571,21 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
     const m = event.data;
     if (!m || typeof m !== 'object') return;
     if (m.type === 'lm-state') { state = m; apply(); }
+    else if (m.type === 'lm-confirm-action') {
+      const choices = {
+        hide:['Hide the overlay?', 'The reply will continue in the background.', 'Hide overlay'],
+        leave:['Leave this chat?', 'The reply will continue in the background.', 'Leave chat'],
+        quit:['Quit Cronq?', 'The model will stop and saved chat history will be kept.', 'Quit Cronq'],
+        stop:['Stop the model?', 'This will interrupt the current reply.', 'Stop model']
+      };
+      if (Object.hasOwn(choices,m.action) && m.requestId !== lastNativeConfirmationId) {
+        lastNativeConfirmationId = m.requestId;
+        showConfirmation(choices[m.action], accepted => {
+          if (accepted && m.action === 'quit') persistDraft(editor.value || active?.draft || '');
+          post('lm-confirm-response',{requestId:m.requestId,accepted});
+        });
+      }
+    } else if (m.type === 'lm-dismiss-confirmation') dismissConfirmation();
     else if(m.type==='lm-models' && Array.isArray(m.models)) {
       $('lm-model-select').replaceChildren();
       for(const model of m.models) {
@@ -375,8 +622,17 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
   });
   window.addEventListener('cronq-app-state', event => {
     const entered = event.detail.app === 'lm';
+    appearance = event.detail.appearance;
+    camouflage.setAttribute('aria-pressed', String(appearance >= 2));
     if (entered && !visible) { post('lm-ready'); requestAnimationFrame(() => { composer(); bottom(true); }); }
+    if (!entered && visible) {
+      dismissConfirmation();
+      dismissClipboardMenu();
+    }
     visible = entered;
+  });
+  camouflage.addEventListener('click', () => {
+    if (Number.isInteger(appearance)) post('appearance',{mode:3 - appearance});
   });
   $('lm-download').addEventListener('click', () => { feedback(''); post('lm-download'); });
   $('lm-run').addEventListener('click', () => { feedback(''); post('lm-start'); });
@@ -390,7 +646,10 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
   function showSettings(open) {
     if (open) showPrompts(false);
     $('lm-settings').hidden = !open;
-    if (open) $('lm-context').value = state.context;
+    if (open) {
+      $('lm-context').value = state.context;
+      syncGeneration(true);
+    }
     $('lm-settings-toggle').setAttribute('aria-expanded',String(open));
   }
   $('lm-settings-toggle').addEventListener('click', () => showSettings($('lm-settings').hidden));
@@ -428,13 +687,26 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
     promptFeedback('Prompt saved.');
   });
   root.addEventListener('pointerdown', event => {
+    if (clipboardMenu.contains(event.target)) return;
     if (!event.target.closest('#lm-settings, #lm-settings-toggle')) showSettings(false);
     if (!event.target.closest('#lm-prompts, #lm-prompts-toggle')) showPrompts(false);
   });
-  $('lm-use-cpu').addEventListener('click', () => {
+  $('lm-device').addEventListener('change', event => {
     feedback('');
-    post('lm-cpu');
+    post('lm-backend',{device:event.target.value});
   });
+  $('lm-generation-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!$('lm-generation-form').reportValidity()) return;
+    feedback('');
+    post('lm-generation',{
+      temperature:Math.round(Number($('lm-temperature').value)*100),
+      topP:Math.round(Number($('lm-top-p').value)*100),
+      replyTokens:Number($('lm-reply-tokens').value),
+      thinking:$('lm-thinking').value
+    });
+  });
+  $('lm-scan-gpus').addEventListener('click', () => post('lm-scan-gpus'));
   $('lm-benchmark').addEventListener('click', () => {
     feedback('');
     post('lm-benchmark');
@@ -459,12 +731,49 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
     editor.value=''; stick=true; saveDraft(); apply(); bottom(true);
     post('lm-send',{requestId:id,history});
   });
+  function showConfirmation([title,description,accept], onDecision) {
+    if (dialog.open) return;
+    dismissClipboardMenu();
+    showSettings(false);
+    showPrompts(false);
+    $('lm-confirm-title').textContent = title;
+    $('lm-confirm-description').textContent = description;
+    $('lm-confirm-accept').textContent = accept;
+    confirmation = onDecision;
+    dialog.showModal();
+  }
+  function dismissConfirmation() {
+    confirmation = null;
+    if (dialog.open) dialog.close();
+  }
+  function decide(accepted) {
+    const onDecision = confirmation;
+    dismissConfirmation();
+    onDecision?.(accepted);
+  }
+  dialog.addEventListener('submit', event => {
+    event.preventDefault();
+    decide(event.submitter === $('lm-confirm-accept'));
+  });
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    decide(false);
+  });
   $('lm-new').addEventListener('click', () => {
     if (active || state.busy) return;
-    messages=[]; $('lm-messages').replaceChildren(); feedback(''); save(); apply(); focusEditor();
+    const description = messages.length ? 'This clears the current conversation. Your draft will be kept.' : 'Your draft will carry over.';
+    showConfirmation(['Start a new chat?', description, 'New chat'], accepted => {
+      if (!accepted || active || state.busy) return;
+      messages = [];
+      $('lm-messages').replaceChildren();
+      feedback('');
+      save();
+      apply();
+      focusEditor();
+    });
   });
   $('lm-paste').addEventListener('mousedown', event => event.preventDefault());
-  $('lm-paste').addEventListener('click', paste);
+  $('lm-paste').addEventListener('click', () => paste());
   $('lm-clear')?.addEventListener('click', () => { editor.value = ''; composer(); saveDraft(); focusEditor(); });
   editor.addEventListener('input', () => { composer(); saveDraft(); });
   editor.addEventListener('paste', event => {
@@ -491,7 +800,7 @@ Your goal is to correctly complete the cell 4 and 5 code to ensure that the enti
   });
   root.addEventListener('keydown', event => {
     if ((event.ctrlKey || event.metaKey) && !event.altKey && ['v','c','x','a'].includes(event.key.toLowerCase())) {
-      if (document.activeElement === $('lm-context')) return;
+      if (dialog.open || document.activeElement?.matches('input[type=number],select')) return;
       event.preventDefault(); clipboard(({v:'paste',c:'copy',x:'cut',a:'selectAll'})[event.key.toLowerCase()]);
     }
   });

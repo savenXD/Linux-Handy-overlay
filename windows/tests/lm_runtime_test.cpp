@@ -1,7 +1,8 @@
 // Opt-in integration fixture: real WinHTTP resume/hash, CPU process, template,
 // token counting, streaming, context rejection, and lifecycle. No user profile touched.
 // Run lm_runtime_test --copied <path> to exercise an existing model offline.
-// Add --compare after --copied <path> to exercise the real Vulkan comparison.
+// Add --gpu [VulkanN] or --compare after --copied <path> to exercise Vulkan selection or comparison.
+// Add --reasoning after --copied <path> with a Qwen3.5 model to check thinking overrides.
 // Run lm_runtime_test --download to exercise the pinned 986 MB download.
 #include "common.h"
 #include "lm.h"
@@ -115,7 +116,25 @@ int main(int argc,char** argv) {
         cronq::lm::OnMessage({{"type","lm-context"},{"context","3072"}});Idle();
         Check(state["context"]=="3072","Context was not saved");
         Check(state["running"]=="false","Changing unloaded context unexpectedly started a model");
-        std::puts("PASS: model discovery and unloaded context settings");
+        cronq::lm::OnMessage({{"type","lm-generation"},{"temperature","75"},{"topP","85"},
+            {"replyTokens","256"},{"thinking","off"}});
+        Idle();
+        Check(state["temperature"] == "75" && state["topP"] == "85" && state["replyTokens"] == "256" &&
+            state["thinking"] == "off", "Reply settings were not applied");
+        cronq::lm::OnMessage({{"type","lm-generation"},{"temperature","999"},{"topP","85"},
+            {"replyTokens","256"},{"thinking","on"}});
+        Idle();
+        Check(state["temperature"] == "75" && state["thinking"] == "off", "Invalid settings replaced saved values");
+        cronq::lm::OnMessage({{"type","lm-backend"},{"device","cpu"}});
+        Idle();
+        cronq::lm::Cleanup();
+        Send("lm-ready");Idle();
+        Check(state["context"] == "3072" && state["temperature"] == "75" && state["topP"] == "85" &&
+            state["replyTokens"] == "256" && state["thinking"] == "off" && state["device"] == "cpu",
+            "Settings did not survive a restart");
+        cronq::lm::OnMessage({{"type","lm-backend"},{"device","auto"}});
+        Idle();
+        std::puts("PASS: model discovery and persistent context, reply and acceleration settings");
         const bool copied = argc > 2 && std::string(argv[1]) == "--copied";
         const bool download = argc > 1 && std::string(argv[1]) == "--download";
         if (copied || download) {
@@ -160,6 +179,38 @@ int main(int argc,char** argv) {
             if(!cache.empty() && !std::filesystem::exists(cache))std::filesystem::copy_file(installed,cache);
             std::puts("PASS: interrupted download resumed, verified and tested");
             }
+            if (copied && argc > 3 && std::string(argv[3]) == "--gpu") {
+                Check(vulkan, "A Vulkan device is required for this integration test");
+                Send("lm-scan-gpus");
+                std::vector<std::string> devices;
+                Wait([&] { return cronq::json::ParseArray(state["devices"], &devices) && !devices.empty(); });
+                std::map<std::string, std::string> gpu;
+                for (const auto& entry : devices) {
+                    std::map<std::string, std::string> candidate;
+                    Check(cronq::json::ParseObject(entry, &candidate) && !candidate["name"].empty(), "Invalid Vulkan device");
+                    std::printf("Detected %s: %s (%s)\n", candidate["id"].c_str(),
+                        candidate["name"].c_str(), candidate["kind"].c_str());
+                    if ((argc <= 4 && gpu.empty()) || (argc > 4 && candidate["id"] == argv[4]))
+                        gpu = std::move(candidate);
+                }
+                Check(!gpu.empty(), "The requested Vulkan device was not detected");
+                cronq::lm::OnMessage({{"type","lm-backend"},{"device",gpu["id"]}});
+                Idle(180000);
+                Check(state["device"] == gpu["id"] && state["running"] == "true",
+                    "Manual Vulkan selection did not leave a usable model");
+                if (state["backend"] == "Vulkan") {
+                    Check(state["activeDevice"] == gpu["id"], "The active Vulkan device was not the selected device");
+                    std::printf("PASS: model replied on %s\n", gpu["name"].c_str());
+                } else {
+                    Check(state["activeDevice"].empty() && state["comparison"].rfind("Using CPU.", 0) == 0,
+                        "Vulkan failure did not clear the active GPU or explain CPU fallback");
+                    std::printf("PASS: %s fell back to CPU. %s\n", gpu["name"].c_str(), state["comparison"].c_str());
+                }
+                cronq::lm::OnMessage({{"type","lm-backend"},{"device","cpu"}});
+                Idle(180000);
+                Check(state["device"] == "cpu" && state["backend"] == "CPU" && state["running"] == "true",
+                    "Could not switch back to CPU");
+            }
             if (copied && argc > 3 && std::string(argv[3]) == "--compare") {
                 Check(vulkan, "A Vulkan device is required for this integration test");
                 Send("lm-benchmark");
@@ -171,10 +222,28 @@ int main(int argc,char** argv) {
                 Check(state["comparison"].find("could not finish") == std::string::npos,
                     "Vulkan did not finish the test prompt");
             }
-            Chat("Say hello in one short sentence.",1);Idle(180000);
+            Chat("Say hello in one short sentence.",1);
+            Check(cronq::lm::ChatActive(), "Active chat did not register for exit confirmation");
+            Idle(180000);
+            Check(!cronq::lm::ChatActive(), "Chat still registered as active after finishing");
             Check(Done(1)["ok"]=="true","Streaming chat failed");
-            bool delta=false;for(const auto& event:events)if(event.at("type")=="lm-delta" && !event.at("text").empty())delta=true;
-            Check(delta,"Chat returned no streamed text");
+            std::string reply;
+            for (const auto& event : events)
+                if (event.at("type") == "lm-delta") reply += event.at("text");
+            Check(!reply.empty(), "Chat returned no streamed text");
+            if (copied && argc > 3 && std::string(argv[3]) == "--reasoning") {
+                Check(reply.find("<think>") == std::string::npos, "No think still streamed a reasoning block");
+                cronq::lm::OnMessage({{"type","lm-generation"},{"temperature","0"},{"topP","95"},
+                    {"replyTokens","256"},{"thinking","on"}});
+                Chat("What is 15 times 17? Answer in one short sentence.", 4);
+                Idle(180000);
+                Check(Done(4)["ok"] == "true", "Thinking chat failed");
+                reply.clear();
+                for (const auto& event : events)
+                    if (event.at("type") == "lm-delta") reply += event.at("text");
+                Check(reply.rfind("<think>", 0) == 0, "Think did not stream the prefilled reasoning marker");
+                std::puts("PASS: Think and No think use the model's chat template");
+            }
             Chat(std::string(100000,'z'),2);Idle(180000);
             if(Done(2)["ok"]!="false" || Done(2)["error"].find("Nothing was truncated")==std::string::npos)
                 throw std::runtime_error("Oversized context was not rejected correctly: "+Done(2)["error"]);
