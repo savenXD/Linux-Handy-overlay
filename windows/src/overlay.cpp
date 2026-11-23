@@ -936,7 +936,8 @@ void ResolveLmConfirmation(int requestId, bool accepted) {
 }
 
 void Hide() {
-    ConfirmLmAction("hide", HideImmediately);
+    if (g_lmActionName == "hide") ClearLmConfirmation();
+    HideImmediately();
 }
 
 void HideImmediately() {

@@ -453,7 +453,10 @@ reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /
     const key = JSON.stringify(values);
     if (force || generationKey !== key) {
       generationKey = key;
-      ['lm-temperature','lm-top-p','lm-reply-tokens','lm-thinking'].forEach((id,index) => { $(id).value = values[index]; });
+      ['lm-temperature','lm-top-p','lm-reply-tokens'].forEach((id,index) => { $(id).value = values[index]; });
+      $('lm-thinking-options').querySelectorAll('[data-value]').forEach(button => {
+        button.setAttribute('aria-pressed',String(button.dataset.value === values[3]));
+      });
     }
   }
   function gpuLabel(gpu) {
@@ -467,17 +470,21 @@ reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /
   }
   function applyBackend() {
     const device = state.device || 'auto', devices = state.devices || [];
-    const selector = $('lm-device');
     const options = [['auto','Automatic'], ['cpu','CPU'], ...devices.map(gpu => [gpu.id, gpuLabel(gpu)])];
     if (!options.some(([id]) => id === device)) options.push([device, device + ' · unavailable', true]);
     const adapters = devices.length ? devices.map(gpuLabel) : (state.graphicsAdapters || []);
     const key = JSON.stringify({options,adapters});
     if (deviceOptionsKey !== key) {
       deviceOptionsKey = key;
-      selector.replaceChildren(...options.map(([id,name,disabled]) => {
-        const option = new Option(name,id);
-        option.disabled = !!disabled;
-        return option;
+      const container = $('lm-device-options');
+      container.replaceChildren(...options.map(([id,name,disabled]) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'lm-choice';
+        button.dataset.device = id;
+        button.textContent = name;
+        button.disabled = !!disabled;
+        return button;
       }));
       $('lm-gpu-list').replaceChildren(...adapters.map(name => {
         const item = document.createElement('li');
@@ -486,8 +493,10 @@ reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /
       }));
       $('lm-gpu-list').hidden = !adapters.length;
     }
-    selector.value = device;
-    selector.disabled = state.busy || !!active;
+    $('lm-device-options').querySelectorAll('[data-device]').forEach(button => {
+      button.setAttribute('aria-pressed',String(button.dataset.device === device));
+      button.disabled = state.busy || !!active || button.dataset.device === device && button.disabled;
+    });
     $('lm-scan-gpus').disabled = state.devicesScanning || state.busy || !!active;
     $('lm-benchmark').disabled = state.busy || !!active || !state.model || device !== 'auto' || !devices.length;
     const available = devices.length ?
@@ -538,7 +547,7 @@ reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /
       (model ? 'Press Start to load the selected model.' : 'Choose a GGUF file from this PC or a USB drive.');
     applyBackend();
     syncGeneration();
-    for (const id of ['lm-context','lm-context-apply','lm-temperature','lm-top-p','lm-reply-tokens','lm-thinking','lm-generation-apply']) {
+    for (const id of ['lm-context','lm-context-apply','lm-temperature','lm-top-p','lm-reply-tokens','lm-generation-apply']) {
       $(id).disabled = busy || !!active;
     }
     if ($('lm-settings').hidden || busy) $('lm-context').value = state.context;
@@ -691,9 +700,17 @@ reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /
     if (!event.target.closest('#lm-settings, #lm-settings-toggle')) showSettings(false);
     if (!event.target.closest('#lm-prompts, #lm-prompts-toggle')) showPrompts(false);
   });
-  $('lm-device').addEventListener('change', event => {
+  $('lm-device-options').addEventListener('click', event => {
+    const button = event.target.closest('[data-device]');
+    if (!button || button.disabled) return;
     feedback('');
-    post('lm-backend',{device:event.target.value});
+    post('lm-backend',{device:button.dataset.device});
+  });
+  $('lm-thinking-options').addEventListener('click', event => {
+    const button = event.target.closest('[data-value]');
+    if (!button || button.disabled) return;
+    $('lm-thinking-options').querySelectorAll('[data-value]').forEach(option =>
+      option.setAttribute('aria-pressed',String(option === button)));
   });
   $('lm-generation-form').addEventListener('submit', event => {
     event.preventDefault();
@@ -703,7 +720,7 @@ reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /
       temperature:Math.round(Number($('lm-temperature').value)*100),
       topP:Math.round(Number($('lm-top-p').value)*100),
       replyTokens:Number($('lm-reply-tokens').value),
-      thinking:$('lm-thinking').value
+      thinking:$('lm-thinking-options').querySelector('[aria-pressed="true"]').dataset.value
     });
   });
   $('lm-scan-gpus').addEventListener('click', () => post('lm-scan-gpus'));

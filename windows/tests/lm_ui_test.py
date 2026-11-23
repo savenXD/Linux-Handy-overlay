@@ -107,10 +107,10 @@ with tempfile.TemporaryDirectory(prefix='cronq-lm-ui-') as work, sync_playwright
          comparison='Vulkan kept for this model and context.')
     expect(page.locator('#lm-active-device')).to_have_text('Running on Intel Graphics · Vulkan')
     assert page.locator('#lm-backend').inner_text().startswith('Vulkan kept')
-    page.locator('#lm-device').select_option(label='Intel Graphics (integrated)')
+    page.locator('#lm-device-options [data-device="Vulkan0"]').click()
     assert event('lm-backend')['device']=='Vulkan0'
     emit(phase='ready',model=True,running=True,backend='Vulkan',device='Vulkan0',activeDevice='Vulkan0')
-    page.locator('#lm-device').select_option(label='NVIDIA Graphics (dedicated)')
+    page.locator('#lm-device-options [data-device="Vulkan1"]').click()
     assert event('lm-backend')['device']=='Vulkan1'
     emit(phase='testing',model=True,running=True,busy=True,backend='Vulkan',device='Vulkan1',activeDevice='Vulkan1')
     expect(page.locator('#lm-active-device')).to_have_text('Checking model backend…')
@@ -120,26 +120,27 @@ with tempfile.TemporaryDirectory(prefix='cronq-lm-ui-') as work, sync_playwright
     expect(page.locator('#lm-active-device')).to_have_text('Running on CPU')
     expect(page.locator('#lm-backend')).to_contain_text('Vulkan timed out')
     assert page.locator('#lm-benchmark').is_disabled()
-    page.locator('#lm-device').select_option('cpu')
+    page.locator('#lm-device-options [data-device="cpu"]').click()
     assert event('lm-backend')['device']=='cpu'
     emit(phase='ready',model=True,running=True,backend='CPU',device='cpu',devices=[],
          graphicsAdapters=['Intel Graphics', 'NVIDIA Graphics'])
     expect(page.locator('#lm-gpu-availability')).to_contain_text('GPU acceleration unavailable')
     assert page.locator('#lm-gpu-list li').all_text_contents()==['Intel Graphics', 'NVIDIA Graphics']
-    assert page.locator('#lm-device option').count()==2
+    assert page.locator('#lm-device-options [data-device]').count()==2
     emit(phase='ready',model=True,running=True,backend='CPU',device='cpu',devices=[])
     expect(page.locator('#lm-gpu-availability')).to_contain_text('No supported Vulkan GPU found')
     page.locator('#lm-temperature').fill('0.75')
     page.locator('#lm-top-p').fill('0.85')
     page.locator('#lm-reply-tokens').fill('256')
-    page.locator('#lm-thinking').select_option('off')
+    page.locator('#lm-thinking-options [data-value="off"]').click()
+    assert page.locator('#lm-thinking-options [aria-pressed=true]').inner_text()=='No think'
     page.locator('#lm-generation-apply').click()
     assert event('lm-generation') == dict(type='lm-generation',temperature=75,topP=85,replyTokens=256,thinking='off')
     emit(phase='ready',model=True,running=True,temperature=75,topP=85,replyTokens=256,thinking='off')
     page.locator('#lm-settings-toggle').click()
     page.locator('#lm-settings-toggle').click()
     assert page.locator('#lm-temperature').input_value()=='0.75'
-    assert page.locator('#lm-thinking').input_value()=='off'
+    assert page.locator('#lm-thinking-options [aria-pressed=true]').inner_text()=='No think'
     page.locator('#lm-rescan').click()
     assert event('lm-scan')
     assert page.locator('#lm-ram-estimate').count()==0
