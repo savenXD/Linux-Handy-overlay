@@ -113,8 +113,11 @@ with tempfile.TemporaryDirectory(prefix='cronq-lm-ui-') as work, sync_playwright
     page.locator('#lm-device-options [data-device="Vulkan1"]').click()
     assert event('lm-backend')['device']=='Vulkan1'
     emit(phase='testing',model=True,running=True,busy=True,backend='Vulkan',device='Vulkan1',activeDevice='Vulkan1')
+    assert page.locator('#lm-device-options [data-device]').evaluate_all('buttons => buttons.every(button => button.disabled)')
+    assert page.locator('#lm-thinking-options [data-value]').evaluate_all('buttons => buttons.every(button => button.disabled)')
     expect(page.locator('#lm-active-device')).to_have_text('Checking model backend…')
     emit(phase='ready',model=True,running=True,backend='Vulkan',device='Vulkan1',activeDevice='Vulkan1')
+    assert page.locator('#lm-device-options [data-device="Vulkan1"]').is_enabled()
     expect(page.locator('#lm-active-device')).to_have_text('Running on NVIDIA Graphics · Vulkan')
     emit(phase='ready',model=True,running=True,backend='CPU',device='Vulkan1',comparison='Using CPU. Vulkan timed out.')
     expect(page.locator('#lm-active-device')).to_have_text('Running on CPU')
@@ -162,6 +165,7 @@ with tempfile.TemporaryDirectory(prefix='cronq-lm-ui-') as work, sync_playwright
     assert json.loads(request['history'])[-1]['content']==large
     emit(phase='prefill',model=True,running=True,busy=True,context=8192)
     assert page.locator('#lm-status').inner_text()=='Reading'
+    assert page.locator('#lm-thinking-options [data-value]').evaluate_all('buttons => buttons.every(button => button.disabled)')
     page.evaluate('m=>window.__previewEmit(m)',dict(type='lm-confirm-action',action='hide',requestId=42))
     assert page.get_by_role('dialog', name='Hide the overlay?').is_visible()
     page.keyboard.press('Escape')
@@ -171,6 +175,7 @@ with tempfile.TemporaryDirectory(prefix='cronq-lm-ui-') as work, sync_playwright
     assert page.locator('#lm-stop').is_visible()
     page.evaluate('m=>window.__previewEmit(m)',dict(type='lm-done',requestId=request['requestId'],ok=False,error='Context exceeded. Nothing was truncated.'))
     emit(phase='ready',model=True,running=True,context=8192,error='Context exceeded. Nothing was truncated.')
+    assert page.locator('#lm-thinking-options [data-value="off"]').is_enabled()
     assert page.locator('#prompt-textarea').input_value()==large
     assert page.locator('.lm-message').count()==0
     assert 'Nothing was truncated' in page.locator('#lm-feedback').inner_text()

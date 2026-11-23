@@ -98,8 +98,9 @@ jobs:
         run: |
           $tag = $env:RELEASE_TAG
           if ($tag -ne "v$((Get-Content windows/VERSION -Raw).Trim())") { throw 'Release tag does not match Windows version' }
+          $title = if ($tag -eq 'v2.0.0') { "Tyche's Favor - Cronq 2.0.0" } else { $tag }
           gh release create $tag windows/dist/cronq-setup.exe windows/dist/SHA256SUMS.txt linux-dist/cronq-linux-x86_64.tar.gz linux-dist/SHA256SUMS-linux.txt `
-            --title $tag --notes-file "windows/$tag.md" --latest
+            --title $title --notes-file "windows/$tag.md" --latest
           if ($LASTEXITCODE -ne 0) { throw 'GitHub release publication failed' }
         env:
           GH_TOKEN: ${{ github.token }}

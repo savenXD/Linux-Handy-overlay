@@ -482,6 +482,7 @@ reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /
         button.type = 'button';
         button.className = 'lm-choice';
         button.dataset.device = id;
+        button.dataset.unavailable = String(!!disabled);
         button.textContent = name;
         button.disabled = !!disabled;
         return button;
@@ -495,7 +496,7 @@ reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /
     }
     $('lm-device-options').querySelectorAll('[data-device]').forEach(button => {
       button.setAttribute('aria-pressed',String(button.dataset.device === device));
-      button.disabled = state.busy || !!active || button.dataset.device === device && button.disabled;
+      button.disabled = state.busy || !!active || button.dataset.unavailable === 'true';
     });
     $('lm-scan-gpus').disabled = state.devicesScanning || state.busy || !!active;
     $('lm-benchmark').disabled = state.busy || !!active || !state.model || device !== 'auto' || !devices.length;
@@ -550,6 +551,9 @@ reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /
     for (const id of ['lm-context','lm-context-apply','lm-temperature','lm-top-p','lm-reply-tokens','lm-generation-apply']) {
       $(id).disabled = busy || !!active;
     }
+    $('lm-thinking-options').querySelectorAll('[data-value]').forEach(button => {
+      button.disabled = busy || !!active;
+    });
     if ($('lm-settings').hidden || busy) $('lm-context').value = state.context;
     $('lm-new').hidden = !running && !messages.length;
     $('lm-new').disabled = !!active || busy;
