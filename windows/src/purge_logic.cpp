@@ -35,7 +35,10 @@ bool IsCronqRunValue(const std::wstring& name, const std::wstring& data) {
 
 bool IsCronqShortcut(const std::wstring& fileName) {
     const std::wstring f = Lower(fileName);
-    return f.size() > 4 && f.compare(f.size() - 4, 4, L".lnk") == 0 && f.find(L"system updater") != std::wstring::npos;
+    return f.size() > 4 && f.compare(f.size() - 4, 4, L".lnk") == 0 &&
+           (f.find(L"system-updater") != std::wstring::npos ||
+            f.find(L"system updater") != std::wstring::npos ||
+            f.find(L"cronq") != std::wstring::npos);
 }
 
 bool RemovePathEntry(const std::wstring& path, const std::wstring& installDir, std::wstring* updated) {
@@ -65,6 +68,7 @@ bool RemoveWholeInstallDir(const std::wstring& installDir, const std::wstring& s
 
 const std::vector<std::wstring>& OwnFileNames() {
     static const std::vector<std::wstring> names = {L"system-updater-cli.exe", L"system-updater.exe", L"system-updater-uia.exe",
+                                                    L"cronqw.exe", L"cronq.exe",
                                                     L"WebView2Loader.dll", L"killswitch.ps1", L"ui", L"lm-runtime"};
     return names;
 }

@@ -62,6 +62,7 @@ void Retry();  // explicit mouse recovery, preserving held-key ownership
 bool IsLocked();
 void SetKillPending(bool pending);  // hook thread owns Enter/Esc while true
 void SetOverlayVisible(bool visible);  // layout shortcuts pass through to apps while hidden
+void RechainHooksOnForegroundChange();  // re-chains WH_KEYBOARD_LL to head of chain on app switch
 
 }  // namespace hotkey
 }  // namespace cronq

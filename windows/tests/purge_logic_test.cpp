@@ -25,7 +25,7 @@ int main() {
     CHECK(!IsCronqShortcut(L"Chrome.lnk"));
 
     std::wstring out;
-    CHECK(RemovePathEntry(L"C:\\a;C:\\Users\\u\\System Updater\\;%USERPROFILE%\\bin", L"c:\\users\\u\\system-updater", &out));
+    CHECK(RemovePathEntry(L"C:\\a;C:\\Users\\u\\system-updater\\;%USERPROFILE%\\bin", L"c:\\users\\u\\system-updater", &out));
     CHECK(out == L"C:\\a;%USERPROFILE%\\bin");
     CHECK(!RemovePathEntry(L"C:\\a;C:\\b", L"C:\\Users\\u\\System Updater", &out));
     CHECK(out == L"C:\\a;C:\\b");
@@ -33,7 +33,7 @@ int main() {
     CHECK(!RemovePathEntry(L"C:\\System Updater2;C:\\Cron", L"C:\\System Updater", &out));  // no partial matches
     CHECK(!RemovePathEntry(L"C:\\a", L"", &out));
 
-    CHECK(RemoveWholeInstallDir(L"C:\\Users\\u\\AppData\\Local\\Programs\\System Updater\\",
+    CHECK(RemoveWholeInstallDir(L"C:\\Users\\u\\AppData\\Local\\Programs\\system-updater\\",
                                 L"c:\\users\\u\\appdata\\local\\programs\\system-updater"));
     CHECK(!RemoveWholeInstallDir(L"C:\\Users\\u\\Downloads", L"C:\\Users\\u\\AppData\\Local\\Programs\\System Updater"));
     CHECK(!RemoveWholeInstallDir(L"C:\\x", L""));

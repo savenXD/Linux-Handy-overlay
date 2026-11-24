@@ -12,6 +12,7 @@ bool Init();
 void Start();   // called when the overlay is shown
 void Stop();    // called when the overlay is hidden
 void Cleanup();
+void CheckNow(); // immediate re-check of Z-order (e.g. on foreground change)
 
 uint64_t RaiseCount();
 uint64_t TripCount();

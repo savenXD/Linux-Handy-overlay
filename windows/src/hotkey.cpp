@@ -287,6 +287,28 @@ unsigned Modifiers(const bool* keys) {
 
 LRESULT CALLBACK LowLevelMouseProc(int code, WPARAM wp, LPARAM lp) {
     if (code == HC_ACTION) {
+        if (wp == WM_RBUTTONDOWN) {
+            const MSLLHOOKSTRUCT *ms = reinterpret_cast<const MSLLHOOKSTRUCT *>(lp);
+            HMONITOR hMon = MonitorFromPoint(ms->pt, MONITOR_DEFAULTTONEAREST);
+            MONITORINFO mi = {};
+            mi.cbSize = sizeof(mi);
+            if (GetMonitorInfoW(hMon, &mi)) {
+                // Top-right 25x25 px corner on the monitor
+                if (ms->pt.x >= mi.rcMonitor.right - 25 && ms->pt.y <= mi.rcMonitor.top + 25) {
+                    const auto now = GetTickCount64();
+                    static uint64_t s_lastCornerRClickMs = 0;
+                    UINT dt = GetDoubleClickTime();
+                    if (!dt) dt = 500;
+                    if (now - s_lastCornerRClickMs <= dt) {
+                        s_lastCornerRClickMs = 0;
+                        g_actions.Post(g_target, static_cast<WPARAM>(Id::Toggle), 0);
+                        return 1;
+                    }
+                    s_lastCornerRClickMs = now;
+                    return 1;
+                }
+            }
+        }
         if (wp == WM_LBUTTONDOWN || wp == WM_RBUTTONDOWN || wp == WM_MBUTTONDOWN) {
             const MSLLHOOKSTRUCT *ms = reinterpret_cast<const MSLLHOOKSTRUCT *>(lp);
             LONG l = InterlockedCompareExchange(&g_rectLeft, 0, 0);
@@ -741,8 +763,7 @@ DWORD WINAPI RawThreadProc(LPVOID) {
     g_inputWindow =
         CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
     AuditRawRegistration();
-    SetMouseHook(InterlockedCompareExchange(&g_overlayVisible, 0, 0) ||
-                 InterlockedCompareExchange(&g_typingTarget, 0, 0));
+    SetMouseHook(true);
     const auto timer = SetTimer(nullptr, 0, 100, RawWatchdog);
     SetEvent(g_rawReadyEvent);
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
@@ -750,8 +771,7 @@ DWORD WINAPI RawThreadProc(LPVOID) {
         if (msg.message == kMouseHookMessage) {
             if (msg.wParam == 2)
                 SetMouseHook(false);
-            SetMouseHook(InterlockedCompareExchange(&g_overlayVisible, 0, 0) ||
-                         InterlockedCompareExchange(&g_typingTarget, 0, 0));
+            SetMouseHook(true);
             continue;
         }
         TranslateMessage(&msg);
@@ -1018,6 +1038,16 @@ void Reinstall() {
 }
 
 void Retry() {
+    if (g_hookThreadId)
+        PostThreadMessageW(g_hookThreadId, kReinstallMessage, 0, 0);
+}
+
+void RechainHooksOnForegroundChange() {
+    static uint64_t s_lastRechainMs = 0;
+    const uint64_t now = GetTickCount64();
+    if (now - s_lastRechainMs < 500)
+        return;
+    s_lastRechainMs = now;
     if (g_hookThreadId)
         PostThreadMessageW(g_hookThreadId, kReinstallMessage, 0, 0);
 }

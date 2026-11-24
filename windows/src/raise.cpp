@@ -84,6 +84,21 @@ bool ConsumeToken() {
     return false;
 }
 
+bool IsFullscreenWindow(HWND w) {
+    RECT r;
+    if (!GetWindowRect(w, &r)) return false;
+    HMONITOR hMon = MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi = {};
+    mi.cbSize = sizeof(mi);
+    if (!GetMonitorInfoW(hMon, &mi)) {
+        int screenW = GetSystemMetrics(SM_CXSCREEN);
+        int screenH = GetSystemMetrics(SM_CYSCREEN);
+        return (r.left <= 0 && r.top <= 0 && r.right >= screenW && r.bottom >= screenH);
+    }
+    return (r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top &&
+            r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom);
+}
+
 // Returns a visible window that sits above us and overlaps us, or nullptr.
 HWND FindCoveringWindow(HWND self) {
     RECT mine;
@@ -136,12 +151,15 @@ void CheckAndRaise() {
 
     if (needRaise) {
         if (ConsumeToken()) {
-            SetWindowPos(self, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            const bool fs = offender && IsFullscreenWindow(offender);
+            UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | (fs ? 0 : SWP_NOOWNERZORDER);
+            SetWindowPos(self, HWND_TOPMOST, 0, 0, 0, 0, flags);
             g_raiseCount++;
             if (offender) {
                 const int64_t now = NowUs();
                 if (FindCoveringWindow(self) == offender) {
-                    Ignore(offender, kUnbeatableIgnoreUs, "stays above after a raise");
+                    Ignore(offender, fs ? 250000 : kUnbeatableIgnoreUs,
+                           fs ? "fullscreen window retry" : "stays above after a raise");
                 } else {
                     if (offender != g_fightWith || now - g_fightSinceUs > 1000000) {
                         g_fightWith = offender;
@@ -231,6 +249,8 @@ void Stop() {
 }
 
 void Cleanup() { Stop(); }
+
+void CheckNow() { CheckAndRaise(); }
 
 uint64_t RaiseCount() { return g_raiseCount; }
 uint64_t TripCount() { return g_tripCount; }
