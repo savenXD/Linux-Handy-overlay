@@ -52,12 +52,12 @@ std::string Narrow(const std::wstring& s);
 bool EqNoCase(const std::string& a, const char* b);
 std::string Trim(const std::string& s);
 
-// %LOCALAPPDATA%\cronq (logs, webview data, snaps) and %APPDATA%\cronq (config).
+// %LOCALAPPDATA%\system-updater (logs, webview data, snaps) and %APPDATA%\system-updater (config).
 // Both are created on first use.
 std::wstring DataDir();
 std::wstring ConfigDir();
 
-// Timestamped "[HH:MM:SS] [TAG] message" lines in DataDir()\cronq.log, mirrored to stdout.
+// Timestamped "[HH:MM:SS] [TAG] message" lines in DataDir()\system-updater.log, mirrored to stdout.
 void Log(const char* tag, const char* fmt, ...);
 void LogErr(const char* tag, const char* fmt, ...);
 

@@ -24,11 +24,11 @@ int main() {
     CHECK(TagName(R"({"tag_name":"v1;rm -rf"})").empty());  // only version-like tags
 
     const std::string sums =
-        "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef  cronq-setup.exe\r\n"
+        "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef  system-updater-setup.exe\r\n"
         "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff  other.exe\n";
-    CHECK(Sha256For(sums, "cronq-setup.exe") == "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+    CHECK(Sha256For(sums, "system-updater-setup.exe") == "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
     CHECK(Sha256For(sums, "other.exe").size() == 64);
     CHECK(Sha256For(sums, "missing.exe").empty());
-    CHECK(Sha256For("short  cronq-setup.exe", "cronq-setup.exe").empty());
+    CHECK(Sha256For("short  system-updater-setup.exe", "system-updater-setup.exe").empty());
     std::puts("update_logic_test: all checks passed");
 }

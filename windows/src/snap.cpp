@@ -49,7 +49,7 @@ std::unique_ptr<SnapJob> g_pendingClipboard;
 std::unique_ptr<SnapJob> g_workerJob;
 unsigned g_clipboardAttempts = 0;
 
-// Snaps live in %LOCALAPPDATA%\cronq\snaps: unlike Pictures, it is never synced
+// Snaps live in %LOCALAPPDATA%\system-updater\snaps: unlike Pictures, it is never synced
 // to OneDrive.
 std::wstring SnapDir(screen_capture::Backend backend) {
     std::wstring dir = DataDir() + (backend == screen_capture::Backend::WgcWindow ? L"\\snaps-wgc-window"
@@ -263,7 +263,10 @@ void OnEncoded(void* param) {
         return;
     }
     if (!job->encoded) {
-        FinishJob(*job, "Screenshot encoding failed. Nothing copied or saved.", false);
+        FinishJob(*job,
+                  job->save ? "Screenshot encoding failed. Nothing copied or saved."
+                            : "Screenshot encoding failed. Nothing copied.",
+                  false);
         return;
     }
     g_pendingClipboard = std::move(job);
@@ -303,7 +306,9 @@ void OnClipboardRetry() {
                   "snaps folder.",
                   false);
     else
-        FinishJob(job, "Screenshot could not be copied or saved.", false);
+        FinishJob(job,
+                  job.save ? "Screenshot could not be copied or saved." : "Screenshot could not be copied.",
+                  false);
     g_pendingClipboard.reset();
 }
 
@@ -363,7 +368,7 @@ void OnSnapTimeout() {
     job->foreground =
         g_backend == screen_capture::Backend::WgcWindow ? g_windowTarget : GetForegroundWindow();
     if (job->foreground == overlay::Hwnd()) job->foreground = nullptr;
-    job->save = cfg.snapSave;
+    job->save = false;  // Keep screenshots on clipboard only; no saving to disk
     job->keepCount = cfg.snapKeepCount;
     job->notify = overlay::Hwnd();
     job->backend = g_backend;
@@ -425,7 +430,7 @@ static void StartCapture(screen_capture::Backend backend) {
     DWORD targetPid = 0;
     if (g_windowTarget && GetWindowThreadProcessId(g_windowTarget, &targetPid) &&
         targetPid == GetCurrentProcessId())
-        g_windowTarget = nullptr;  // do not accidentally capture Cronq's own UI
+        g_windowTarget = nullptr;  // do not accidentally capture System Updater's own UI
     g_cancelled = false;
     KillTimer(overlay::Hwnd(), kSnapRevertTimerId);
     ui::PostToUi("{\"type\":\"snap-state\",\"state\":\"snapping\"}");

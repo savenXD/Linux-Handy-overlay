@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-  Developer installation script for Cronq (Windows).
-  Mirrors Linux install.sh. Installs to %LOCALAPPDATA%\Programs\Cronq.
+  Developer installation script for System Updater (Windows).
+  Mirrors Linux install.sh. Installs to %LOCALAPPDATA%\Programs\System Updater.
 #>
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -11,23 +11,23 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectDir = Split-Path -Parent $ScriptDir
 $BinDir = @('dist', 'build\Release', 'build', 'build-mingw') |
     ForEach-Object { Join-Path $ProjectDir $_ } |
-    Where-Object { Test-Path (Join-Path $_ 'cronq.exe') } | Select-Object -First 1
+    Where-Object { Test-Path (Join-Path $_ 'system-updater-cli.exe') } | Select-Object -First 1
 if (-not $BinDir) { throw "Build output not found. Run make-dist.ps1 first." }
 
-if (-not (Test-Path (Join-Path $BinDir "cronq.exe"))) {
-    Write-Error "Build output not found. Please build Cronq or run make-dist.ps1 first."
+if (-not (Test-Path (Join-Path $BinDir "system-updater-cli.exe"))) {
+    Write-Error "Build output not found. Please build System Updater or run make-dist.ps1 first."
     exit 1
 }
 
-foreach ($name in @('cronq.exe', 'cronqw.exe', 'WebView2Loader.dll', 'ui\index.html', 'ui\cronq.css', 'ui\cronq.js', 'ui\lab.html', 'ui\lm.css', 'ui\lm.js', 'lm-runtime\llama-server.exe')) {
+foreach ($name in @('system-updater-cli.exe', 'system-updater.exe', 'WebView2Loader.dll', 'ui\index.html', 'ui\cronq.css', 'ui\cronq.js', 'ui\lab.html', 'ui\lm.css', 'ui\lm.js', 'lm-runtime\llama-server.exe')) {
     if (-not (Test-Path (Join-Path $BinDir $name) -PathType Leaf)) { throw "Missing build payload: $name" }
 }
 
-$InstallDir = Join-Path $env:LOCALAPPDATA "Programs\Cronq"
-Write-Host "Installing Cronq to: $InstallDir"
+$InstallDir = Join-Path $env:LOCALAPPDATA "Programs\System Updater"
+Write-Host "Installing System Updater to: $InstallDir"
 
 # Stop existing instance if running
-$OldExe = Join-Path $InstallDir "cronq.exe"
+$OldExe = Join-Path $InstallDir "system-updater-cli.exe"
 if (Test-Path $OldExe) {
     Write-Host "Stopping running instance..."
     try {
@@ -37,7 +37,7 @@ if (Test-Path $OldExe) {
     }
 }
 
-Wait-CronqExit -InstallDir $InstallDir
+Wait-SystemUpdaterExit -InstallDir $InstallDir
 
 # Create installation directory
 if (-not (Test-Path $InstallDir)) {
@@ -45,8 +45,8 @@ if (-not (Test-Path $InstallDir)) {
 }
 
 # Copy executables and libraries
-Copy-Item (Join-Path $BinDir "cronq.exe") -Destination $InstallDir -Force
-Copy-Item (Join-Path $BinDir "cronqw.exe") -Destination $InstallDir -Force
+Copy-Item (Join-Path $BinDir "system-updater-cli.exe") -Destination $InstallDir -Force
+Copy-Item (Join-Path $BinDir "system-updater.exe") -Destination $InstallDir -Force
 
 $LoaderDll = Join-Path $BinDir "WebView2Loader.dll"
 if (Test-Path $LoaderDll) {
@@ -70,20 +70,20 @@ Copy-Item -Path (Join-Path $BinDir 'lm-runtime') -Destination $LmDest -Recurse -
 
 # Create Start Menu shortcut
 $StartMenuDir = [Environment]::GetFolderPath('Programs')
-$ShortcutPath = Join-Path $StartMenuDir "Cronq.lnk"
+$ShortcutPath = Join-Path $StartMenuDir "System Updater.lnk"
 $WshShell = New-Object -ComObject WScript.Shell
 $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
-$Shortcut.TargetPath = Join-Path $InstallDir "cronqw.exe"
+$Shortcut.TargetPath = Join-Path $InstallDir "system-updater.exe"
 $Shortcut.WorkingDirectory = $InstallDir
-$Shortcut.Description = "Cronq - Always-on-top overlay"
+$Shortcut.Description = "System Updater - Always-on-top overlay"
 $Shortcut.Save()
 Write-Host "Created Start Menu shortcut: $ShortcutPath"
 
 # Configure Autostart Run key
 $RunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 if (-not (Test-Path $RunKey)) { New-Item -Path $RunKey | Out-Null }
-$OverlayCmd = "`"$InstallDir\cronqw.exe`" --supervise"
-Set-ItemProperty -Path $RunKey -Name "Cronq" -Value $OverlayCmd
+$OverlayCmd = "`"$InstallDir\system-updater.exe`" --supervise"
+Set-ItemProperty -Path $RunKey -Name "System Updater" -Value $OverlayCmd
 Write-Host "Configured autostart in HKCU Run key."
 
 # Add to user PATH if not present
@@ -97,8 +97,8 @@ if ($InstallDir -notin @($CurrentPath.Split(';') | ForEach-Object { $_.Trim().Tr
 }
 
 # Launch the installed app
-$TargetExe = Join-Path $InstallDir "cronqw.exe"
-Write-Host "Launching Cronq..."
+$TargetExe = Join-Path $InstallDir "system-updater.exe"
+Write-Host "Launching System Updater..."
 Start-Process -FilePath $TargetExe
 
-Write-Host "Cronq installed successfully!"
+Write-Host "System Updater installed successfully!"

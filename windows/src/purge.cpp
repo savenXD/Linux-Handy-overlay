@@ -3,6 +3,7 @@
 #include <shlobj.h>
 #include <tlhelp32.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <set>
 #include <vector>
@@ -46,7 +47,7 @@ std::wstring SelfPath() {
 }
 
 // Same resolution as DataDir()/ConfigDir() in common.cpp: the environment first, so the purge
-// removes exactly the folders Cronq wrote to.
+// removes exactly the folders System Updater wrote to.
 std::wstring LocalAppData() {
     std::wstring v = Env(L"LOCALAPPDATA");
     return v.empty() ? Known(FOLDERID_LocalAppData) : TrimSlashes(v);
@@ -58,12 +59,42 @@ std::wstring RoamingAppData() {
 
 bool Exists(const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
+void ShredFile(const std::wstring& path) {
+    if (g_dry) return;
+    DWORD attr = GetFileAttributesW(path.c_str());
+    if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY)) return;
+    if (attr & FILE_ATTRIBUTE_READONLY) SetFileAttributesW(path.c_str(), attr & ~FILE_ATTRIBUTE_READONLY);
+
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+                           OPEN_EXISTING, FILE_FLAG_WRITE_THROUGH, nullptr);
+    if (h != INVALID_HANDLE_VALUE) {
+        LARGE_INTEGER size;
+        if (GetFileSizeEx(h, &size) && size.QuadPart > 0) {
+            std::vector<uint8_t> zeros(65536, 0);
+            LONGLONG remaining = size.QuadPart;
+            SetFilePointer(h, 0, nullptr, FILE_BEGIN);
+            while (remaining > 0) {
+                DWORD chunk = static_cast<DWORD>(std::min<LONGLONG>(remaining, static_cast<LONGLONG>(zeros.size())));
+                DWORD written = 0;
+                if (!WriteFile(h, zeros.data(), chunk, &written, nullptr) || written == 0)
+                    break;
+                remaining -= written;
+            }
+            FlushFileBuffers(h);
+        }
+        CloseHandle(h);
+    }
+}
+
 // Recursive delete without following directory junctions out of the tree.
 bool DeleteTreeOnce(const std::wstring& path) {
     DWORD attr = GetFileAttributesW(path.c_str());
     if (attr == INVALID_FILE_ATTRIBUTES) return true;
     if (attr & FILE_ATTRIBUTE_READONLY) SetFileAttributesW(path.c_str(), attr & ~FILE_ATTRIBUTE_READONLY);
-    if (!(attr & FILE_ATTRIBUTE_DIRECTORY)) return DeleteFileW(path.c_str()) != 0;
+    if (!(attr & FILE_ATTRIBUTE_DIRECTORY)) {
+        ShredFile(path);
+        return DeleteFileW(path.c_str()) != 0;
+    }
     if (!(attr & FILE_ATTRIBUTE_REPARSE_POINT)) {
         WIN32_FIND_DATAW fd;
         HANDLE find = FindFirstFileW((path + L"\\*").c_str(), &fd);
@@ -79,7 +110,7 @@ bool DeleteTreeOnce(const std::wstring& path) {
     return RemoveDirectoryW(path.c_str()) != 0;
 }
 
-// WebView2 helpers may hold files open for a moment after Cronq exits: retry for ~20 s.
+// WebView2 helpers may hold files open for a moment after System Updater exits: retry for ~20 s.
 void Remove(const std::wstring& path) {
     if (path.empty() || !Exists(path)) return;
     if (g_dry) {
@@ -101,10 +132,10 @@ void WaitForParent(DWORD pid) {
     }
 }
 
-// Every Cronq process of this user (supervisor included) and the WebView2 processes they started.
+// Every System Updater process of this user (supervisor included) and the WebView2 processes they started.
 void StopProcesses() {
     if (g_dry) {
-        Step(L"would stop Cronq processes");
+        Step(L"would stop System Updater processes");
         return;
     }
     const DWORD self = GetCurrentProcessId();
@@ -120,11 +151,11 @@ void StopProcesses() {
             all.emplace_back(pe.th32ProcessID, pe.th32ParentProcessID);
             names.emplace_back(pe.szExeFile);
             const std::wstring n = Lower(pe.szExeFile);
-            if (pe.th32ProcessID != self && (n == L"cronq.exe" || n == L"cronqw.exe" || n == L"cronqw_uia.exe"))
+            if (pe.th32ProcessID != self && (n == L"system-updater-cli.exe" || n == L"system-updater.exe" || n == L"system-updater-uia.exe"))
                 ours.insert(pe.th32ProcessID);
         }
         CloseHandle(snap);
-        // Add descendants (msedgewebview2.exe browser, renderer, GPU ...) of Cronq processes.
+        // Add descendants (msedgewebview2.exe browser, renderer, GPU ...) of System Updater processes.
         for (bool grew = true; grew;) {
             grew = false;
             for (const auto& p : all)
@@ -140,7 +171,7 @@ void StopProcesses() {
             }
         Sleep(300);
     }
-    Step(L"stopped Cronq processes");
+    Step(L"stopped System Updater processes");
 }
 
 void RemoveRunValues(HKEY root, const wchar_t* subkey) {
@@ -184,8 +215,8 @@ void RemoveShortcutsIn(const std::wstring& folder, bool startMenuFolderToo) {
         while (FindNextFileW(find, &fd));
         FindClose(find);
     }
-    if (startMenuFolderToo) {  // a Start Menu folder named Cronq only, never a Desktop folder
-        const std::wstring menu = folder + L"\\Cronq";
+    if (startMenuFolderToo) {  // a Start Menu folder named System Updater only, never a Desktop folder
+        const std::wstring menu = folder + L"\\System Updater";
         DWORD attr = GetFileAttributesW(menu.c_str());
         if (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY)) Remove(menu);
     }
@@ -233,12 +264,12 @@ void RemoveKey(HKEY root, const wchar_t* subkey) {
 
 void RemoveInstallDir(const std::wstring& installDir) {
     const std::wstring local = LocalAppData();
-    const std::wstring standard = local.empty() ? std::wstring() : local + L"\\Programs\\Cronq";
+    const std::wstring standard = local.empty() ? std::wstring() : local + L"\\Programs\\System Updater";
     if (RemoveWholeInstallDir(installDir, standard)) {
         Remove(installDir);
         return;
     }
-    // Portable / developer folder: only Cronq's own files.
+    // Portable / developer folder: only System Updater's own files.
     WIN32_FIND_DATAW fd;
     HANDLE find = FindFirstFileW((installDir + L"\\*").c_str(), &fd);
     if (find == INVALID_HANDLE_VALUE) return;
@@ -256,7 +287,7 @@ void RemoveTempLeftovers(const std::wstring& self) {
     if (temp.empty()) return;
     temp = TrimSlashes(temp);
     WIN32_FIND_DATAW fd;
-    HANDLE find = FindFirstFileW((temp + L"\\cronq*").c_str(), &fd);
+    HANDLE find = FindFirstFileW((temp + L"\\system-updater*").c_str(), &fd);
     if (find == INVALID_HANDLE_VALUE) return;
     std::vector<std::wstring> items;
     do items.push_back(temp + L"\\" + fd.cFileName);
@@ -268,19 +299,148 @@ void RemoveTempLeftovers(const std::wstring& self) {
         if (!EqualsNoCase(p.substr(p.find_last_of(L"\\/") + 1), selfName)) Remove(p);
 }
 
-// A running executable cannot delete itself: a short-lived cmd.exe removes this copy afterwards.
+bool DeleteSelfNative(const std::wstring& self) {
+    if (self.empty()) return false;
+
+    HANDLE h = CreateFileW(
+        self.c_str(),
+        DELETE | SYNCHRONIZE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr
+    );
+    if (h == INVALID_HANDLE_VALUE) return false;
+
+    const wchar_t kNewStream[] = L":trash";
+    DWORD streamLen = static_cast<DWORD>(wcslen(kNewStream) * sizeof(wchar_t));
+    DWORD bufSize = sizeof(FILE_RENAME_INFO) + streamLen;
+    std::vector<uint8_t> buffer(bufSize, 0);
+    auto* renameInfo = reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
+    renameInfo->ReplaceIfExists = TRUE;
+    renameInfo->RootDirectory = nullptr;
+    renameInfo->FileNameLength = streamLen;
+    memcpy(renameInfo->FileName, kNewStream, streamLen);
+
+    bool renamed = SetFileInformationByHandle(h, FileRenameInfo, renameInfo, bufSize) != FALSE;
+    CloseHandle(h);
+    if (!renamed) {
+        MoveFileExW(self.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
+        return false;
+    }
+
+    h = CreateFileW(
+        self.c_str(),
+        DELETE | SYNCHRONIZE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr
+    );
+    if (h != INVALID_HANDLE_VALUE) {
+        FILE_DISPOSITION_INFO disp = {};
+        disp.DeleteFile = TRUE;
+        SetFileInformationByHandle(h, FileDispositionInfo, &disp, sizeof(disp));
+        CloseHandle(h);
+    }
+    MoveFileExW(self.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
+    return true;
+}
+
+// In-process native self-deletion via NTFS alternate stream rename, with reboot delay as fallback.
+// Spawns no external cmd.exe / ping processes.
 void DeleteSelfLater(const std::wstring& self) {
     if (g_dry) return;
-    wchar_t sys[MAX_PATH] = {};
-    GetSystemDirectoryW(sys, MAX_PATH);
-    std::wstring cmd = L"\"" + std::wstring(sys) + L"\\cmd.exe\" /d /c ping -n 3 127.0.0.1 >nul & del /f /q \"" + self + L"\"";
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    if (CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, sys, &si, &pi)) {
-        CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
+    if (DeleteSelfNative(self)) return;
+    MoveFileExW(self.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
+    DeleteFileW(self.c_str());
+}
+
+void WipeClipboard() {
+    if (g_dry) return;
+    if (OpenClipboard(nullptr)) {
+        EmptyClipboard();
+        CloseClipboard();
     }
+}
+
+std::wstring Rot13(const std::wstring& in) {
+    std::wstring out = in;
+    for (auto& c : out) {
+        if (c >= L'a' && c <= L'z') c = L'a' + (c - L'a' + 13) % 26;
+        else if (c >= L'A' && c <= L'Z') c = L'A' + (c - L'A' + 13) % 26;
+    }
+    return out;
+}
+
+void CleanUserAssist() {
+    if (g_dry) return;
+    const wchar_t* kUserAssist = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\UserAssist";
+    HKEY base = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kUserAssist, 0, KEY_READ, &base) != ERROR_SUCCESS) return;
+
+    std::vector<std::wstring> targets = {
+        Rot13(L"system-updater"),
+        Rot13(L"cronq"),
+        Rot13(L"codetantra-guard")
+    };
+
+    for (DWORD i = 0;; ++i) {
+        wchar_t guid[256];
+        DWORD guidLen = 256;
+        if (RegEnumKeyExW(base, i, guid, &guidLen, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+
+        std::wstring countPath = std::wstring(guid) + L"\\Count";
+        HKEY countKey = nullptr;
+        if (RegOpenKeyExW(base, countPath.c_str(), 0, KEY_READ | KEY_SET_VALUE, &countKey) == ERROR_SUCCESS) {
+            std::vector<std::wstring> toDelete;
+            for (DWORD j = 0;; ++j) {
+                wchar_t valName[16384];
+                DWORD valLen = 16384;
+                if (RegEnumValueW(countKey, j, valName, &valLen, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+                for (const auto& t : targets) {
+                    if (wcsstr(valName, t.c_str()) != nullptr) {
+                        toDelete.push_back(valName);
+                        break;
+                    }
+                }
+            }
+            for (const auto& val : toDelete) {
+                RegDeleteValueW(countKey, val.c_str());
+            }
+            RegCloseKey(countKey);
+        }
+    }
+    RegCloseKey(base);
+}
+
+void CleanRunMru() {
+    if (g_dry) return;
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU",
+                      0, KEY_READ | KEY_SET_VALUE, &key) != ERROR_SUCCESS) return;
+
+    std::vector<std::wstring> toDelete;
+    for (DWORD i = 0;; ++i) {
+        wchar_t name[64];
+        DWORD nameLen = 64, type = 0, dataLen = 2048;
+        wchar_t data[1024] = {};
+        if (RegEnumValueW(key, i, name, &nameLen, nullptr, &type, reinterpret_cast<BYTE*>(data), &dataLen) != ERROR_SUCCESS) break;
+        if (type == REG_SZ) {
+            std::wstring d = Lower(data);
+            if (d.find(L"system-updater") != std::wstring::npos ||
+                d.find(L"cronq") != std::wstring::npos ||
+                d.find(L"codetantra-guard") != std::wstring::npos) {
+                toDelete.push_back(name);
+            }
+        }
+    }
+    for (const auto& v : toDelete) {
+        RegDeleteValueW(key, v.c_str());
+    }
+    RegCloseKey(key);
 }
 
 }  // namespace
@@ -289,10 +449,10 @@ bool Launch() {
     std::wstring self = SelfPath();
     std::wstring dir = self.substr(0, self.find_last_of(L"\\/"));
     // Prefer the windowless overlay executable so no console window flashes.
-    std::wstring source = Exists(dir + L"\\cronqw.exe") ? dir + L"\\cronqw.exe" : self;
+    std::wstring source = Exists(dir + L"\\system-updater.exe") ? dir + L"\\system-updater.exe" : self;
     wchar_t tmp[MAX_PATH] = {};
     if (!GetTempPathW(MAX_PATH, tmp)) return false;
-    const std::wstring copy = std::wstring(tmp) + L"cronq-purge-" + std::to_wstring(GetTickCount64()) + L".exe";
+    const std::wstring copy = std::wstring(tmp) + L"system-updater-purge-" + std::to_wstring(GetTickCount64()) + L".exe";
     if (!CopyFileW(source.c_str(), copy.c_str(), FALSE)) {
         LogErr("KILL", "Could not copy the purge helper (%lu).", GetLastError());
         return false;
@@ -327,6 +487,9 @@ int Run(const std::wstring& installDirIn, DWORD parentPid, bool dryRun) {
     const std::wstring self = SelfPath();
     HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
+    // 0. Wipe any clipboard traces immediately.
+    WipeClipboard();
+
     // 1. Stop everything.
     WaitForParent(parentPid);
     StopProcesses();
@@ -346,15 +509,17 @@ int Run(const std::wstring& installDirIn, DWORD parentPid, bool dryRun) {
 
     // 4. User PATH and installer registration.
     RemoveFromUserPath(installDir);
-    RemoveKey(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Cronq.Windows_is1");
-    RemoveKey(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Cronq.Windows_is1");
-    RemoveKey(HKEY_CURRENT_USER, L"Software\\Cronq");
+    RemoveKey(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SystemUpdater.Windows_is1");
+    RemoveKey(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SystemUpdater.Windows_is1");
+    RemoveKey(HKEY_CURRENT_USER, L"Software\\System Updater");
+    CleanUserAssist();
+    CleanRunMru();
 
-    // 5. Data (settings, logins, logs, snaps; Pictures\cronq from versions before 1.2) and the program.
+    // 5. Data (settings, logins, logs, snaps; Pictures\system-updater from versions before 1.2) and the program.
     const std::wstring local = LocalAppData(), roaming = RoamingAppData(), pictures = Known(FOLDERID_Pictures);
-    if (!local.empty()) Remove(local + L"\\cronq");
-    if (!roaming.empty()) Remove(roaming + L"\\cronq");
-    if (!pictures.empty()) Remove(pictures + L"\\cronq");
+    if (!local.empty()) Remove(local + L"\\system-updater");
+    if (!roaming.empty()) Remove(roaming + L"\\system-updater");
+    if (!pictures.empty()) Remove(pictures + L"\\system-updater");
     RemoveTempLeftovers(self);
     if (!installDir.empty()) RemoveInstallDir(installDir);
 

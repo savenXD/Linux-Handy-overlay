@@ -1,7 +1,7 @@
-# Run explicitly on an interactive desktop with Cronq already running.
+# Run explicitly on an interactive desktop with System Updater already running.
 param([string]$BinDir = (Join-Path $PSScriptRoot '../build/Release'))
 $ErrorActionPreference='Stop'
-$cli=Join-Path $BinDir 'cronq.exe'
+$cli=Join-Path $BinDir 'system-updater-cli.exe'
 $keys=Join-Path $BinDir 'sendkeys.exe'
 function Mode {
     $status=& $cli status

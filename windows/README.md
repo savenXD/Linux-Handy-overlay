@@ -1,6 +1,6 @@
-# Cronq v1.7.0 for Windows
+# System Updater v2.1.0 for Windows
 
-Cronq is a floating companion window shaped like a phone (nominal 360x640 pixels,
+System Updater is a floating companion window shaped like a phone (nominal 360x640 pixels,
 fitted to the monitor work area) that stays above ordinary desktop and borderless-fullscreen
 windows without activating itself. It contains the offline Python Lab, ChatGPT with persistent login sessions,
 the offline Local Model (LM) Page with bundled llama.cpp, Snap capture, experimental selected-text copy/paste,
@@ -14,7 +14,7 @@ long-code composer enhancements, and supervisor PID tracking.
 See [release notes](v1.7.0.md), [keyboard resilience](KEYBOARD_RESILIENCE.md) and
 [PARITY.md](PARITY.md) for evidence and limits.
 
-[Download the latest Windows installer](https://github.com/savenXD/Linux-Handy-overlay/releases/latest/download/cronq-setup.exe).
+[Download the latest Windows installer](https://github.com/savenXD/Linux-Handy-overlay/releases/latest/download/system-updater-setup.exe).
 
 **Known screenshot issue (2026-11-13):** the user reports that v1.3.0's proposed
 capture solutions still do not capture Deepak's protected focus/Pomodoro app.
@@ -65,12 +65,12 @@ port; it does not certify screenshot behavior on every Windows 10/11 build.
 ## Installation & Setup
 
 ### Option 1: Graphical Setup Installer (Recommended)
-Download and run `cronq-setup-<version>.exe`:
-- Installs per-user to `%LOCALAPPDATA%\Programs\Cronq` (no UAC prompt required).
-- Creates a Start Menu shortcut ("Cronq").
+Download and run `system-updater-setup-<version>.exe`:
+- Installs per-user to `%LOCALAPPDATA%\Programs\System Updater` (no UAC prompt required).
+- Creates a Start Menu shortcut ("System Updater").
 - Automatically detects and bootstraps the WebView2 runtime if missing.
-- Option to autostart Cronq on user sign-in (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`).
-- Option to add Cronq to the user's `PATH`.
+- Option to autostart System Updater on user sign-in (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`).
+- Option to add System Updater to the user's `PATH`.
 
 ### Option 2: PowerShell Developer Install
 From a PowerShell terminal in the repository root:
@@ -85,26 +85,26 @@ cmake --build windows/build --config Release
 ctest --test-dir windows/build -C Release --output-on-failure
 ```
 Executables are placed in `windows/build/Release/`:
-- `cronq.exe`: Command-line interface and background launcher.
-- `cronqw.exe`: Windowless overlay executable (runs silently in the background or supervised).
-Keep `cronq.exe`, `cronqw.exe`, `WebView2Loader.dll`, and the `ui/` folder together in the same directory.
+- `system-updater-cli.exe`: Command-line interface and background launcher.
+- `system-updater.exe`: Windowless overlay executable (runs silently in the background or supervised).
+Keep `system-updater-cli.exe`, `system-updater.exe`, `WebView2Loader.dll`, and the `ui/` folder together in the same directory.
 
 ---
 
 ## Quick Start & Usage
 
 ```powershell
-cronq                  # Launch and show the overlay (or bring to front if already running)
-cronq show             # Ensure overlay is visible
-cronq hide             # Hide the overlay
-cronq toggle           # Toggle visibility
-cronq status           # Query current state (mode, visibility, target, grab)
-cronq --app chatgpt    # Switch to ChatGPT view
-cronq snap             # Capture screenshot (excluding overlay) to clipboard and disk
-cronq snap-wgc         # Temporary Windows 11 WGC monitor experiment
-cronq snap-wgc-window  # Temporary Windows 11 WGC foreground-window experiment
-cronq kill             # Terminate running background overlay and supervisor
-cronq update           # Check GitHub for a newer version; verifies the download's SHA-256, then runs setup
+system-updater-cli                  # Launch and show the overlay (or bring to front if already running)
+system-updater-cli show             # Ensure overlay is visible
+system-updater-cli hide             # Hide the overlay
+system-updater-cli toggle           # Toggle visibility
+system-updater-cli status           # Query current state (mode, visibility, target, grab)
+system-updater-cli --app chatgpt    # Switch to ChatGPT view
+system-updater-cli snap             # Capture screenshot (excluding overlay) to clipboard and disk
+system-updater-cli snap-wgc         # Temporary Windows 11 WGC monitor experiment
+system-updater-cli snap-wgc-window  # Temporary Windows 11 WGC foreground-window experiment
+system-updater-cli kill             # Terminate running background overlay and supervisor
+system-updater-cli update           # Check GitHub for a newer version; verifies the download's SHA-256, then runs setup
 ```
 
 ---
@@ -117,7 +117,7 @@ See [GOD_COPY.md](GOD_COPY.md) for the experimental selection reader, retained p
 Most global shortcuts use **Alt + key**; experimental god-copy uses **Ctrl + Left Alt + C/V**. The focused application does not lose focus. Hook-handled shortcuts are swallowed;
 raw fallback shortcuts may also reach the underlying app.
 
-While the overlay is **hidden**, Ctrl+Alt+C/V, Alt+X, Alt+P, Alt+O, Alt+Shift+O, Alt+K and Alt+Shift+K belong to Cronq. The window-layout shortcuts
+While the overlay is **hidden**, Ctrl+Alt+C/V, Alt+X, Alt+P, Alt+O, Alt+Shift+O, Alt+K and Alt+Shift+K belong to System Updater. The window-layout shortcuts
 (Alt+G/A/S/F/D/M/C/T and Alt+Left/Right) then reach your applications normally, so for example Alt+Left keeps navigating back in your app.
 Alt+M remains active to release an existing hidden typing session.
 
@@ -129,9 +129,9 @@ Alt+M remains active to release an existing hidden typing session.
 | **Alt+S** | Increase overlay opacity by 10% (maximum 100%) | *fixed* | `s` |
 | **Alt+F** | Toggle Fullscreen mode | *fixed* | `f` |
 | **Alt+D** | Reset to default size (360x640) and corner position | *fixed* | `d` |
-| **Alt+P** | Snap screenshot of the screen you are working on (clipboard, and `%LOCALAPPDATA%\cronq\snaps`) | `snap_key` | `p` |
-| **Alt+O** | **Temporary Windows 11 experiment:** WGC-only screenshot; Windows may display a capture border. Clipboard and `%LOCALAPPDATA%\cronq\snaps-wgc` | *fixed, temporary* | `o` |
-| **Alt+Shift+O** | **Temporary Windows 11 experiment:** direct foreground-window WGC capture; clipboard and `%LOCALAPPDATA%\cronq\snaps-wgc-window` | *fixed, temporary* | `Alt+Shift+o` |
+| **Alt+P** | Snap screenshot of the screen you are working on (clipboard, and `%LOCALAPPDATA%\system-updater\snaps`) | `snap_key` | `p` |
+| **Alt+O** | **Temporary Windows 11 experiment:** WGC-only screenshot; Windows may display a capture border. Clipboard and `%LOCALAPPDATA%\system-updater\snaps-wgc` | *fixed, temporary* | `o` |
+| **Alt+Shift+O** | **Temporary Windows 11 experiment:** direct foreground-window WGC capture; clipboard and `%LOCALAPPDATA%\system-updater\snaps-wgc-window` | *fixed, temporary* | `Alt+Shift+o` |
 | **Alt+M** | Toggle typing target: normal app ⇄ overlay (exclusive or shared) | `mode_key` | `m` |
 | **Ctrl+Alt+C** | God-copy: independently read selected text, retain it, and attempt clipboard publication | *fixed, experimental* | `Ctrl+Alt+c` |
 | **Ctrl+Alt+V** | God-paste: send retained text without Ctrl+V; target acceptance must be checked | *fixed, experimental* | `Ctrl+Alt+v` |
@@ -139,7 +139,7 @@ Alt+M remains active to release an existing hidden typing session.
 | **Alt+T** | Switch Light/Dark (black/white text), preserving camouflage on/off | *fixed* | `t` |
 | **Alt+Left Arrow** | Instantly dock bottom-left and save the corner for future launches | *fixed* | Left Arrow |
 | **Alt+Right Arrow** | Instantly dock bottom-right and save the corner for future launches | *fixed* | Right Arrow |
-| **Alt+K** | **Lock**: hide the overlay and disable every other Cronq shortcut. No confirmation. | *fixed* | `k` |
+| **Alt+K** | **Lock**: hide the overlay and disable every other System Updater shortcut. No confirmation. | *fixed* | `k` |
 | **Alt+K+X** | **Unlock** (hold Alt and K, then X, or X then K): shortcuts work again and the overlay reappears | *fixed* | `k`+`x` |
 | **Alt+Shift+K** | **Kill switch**: on-screen prompt; **Enter** confirms; **Esc**, any other key, or 15 s of no answer cancels. While hidden the prompt is invisible and expires after 5 s | *fixed* | `k` |
 
@@ -147,52 +147,52 @@ Screenshots use GPU desktop duplication with a GDI compatibility fallback. Entir
 protected content and inaccessible desktops produce an error instead of publishing a black image.
 Clipboard and disk failures are reported separately. See [screenshot reliability and native tests](SCREENSHOTS.md).
 
-Alt+O runs **Windows Graphics Capture only**, without falling back to DXGI/GDI. It works while Cronq
+Alt+O runs **Windows Graphics Capture only**, without falling back to DXGI/GDI. It works while System Updater
 is hidden and is disabled by Alt+K. Normal Alt+P and the camera button keep their existing behavior.
 The O key is reserved for this experiment even if a configured shortcut also uses O. CLI equivalent:
-`cronq snap-wgc`. The latest experimental file is `%LOCALAPPDATA%\cronq\latest_snap_wgc.png`.
+`system-updater-cli snap-wgc`. The latest experimental file is `%LOCALAPPDATA%\system-updater\latest_snap_wgc.png`.
 Alt+Shift+O selects the external foreground window when pressed and uses its actual WGC dimensions.
-Its CLI equivalent is `cronq snap-wgc-window`, with latest image `latest_snap_wgc_window.png`.
+Its CLI equivalent is `system-updater-cli snap-wgc-window`, with latest image `latest_snap_wgc_window.png`.
 WGC chooses the target display's GPU where available and rebuilds the capture session once after device loss.
 Both experimental modes still contain the foreground-affinity early exit. Their
 failure alone does not show that WGC returned black pixels. The proposed raw-frame
 diagnostic mode and researched in-process protection reset are not in this release.
 
 ### Kill switch (Alt+Shift+K)
-On **Enter**, Cronq quits and a detached native cleanup (a copy of `cronqw.exe` run from `%TEMP%` with `--purge`;
+On **Enter**, System Updater quits and a detached native cleanup (a copy of `system-updater.exe` run from `%TEMP%` with `--purge`;
 no PowerShell, so it also works where scripts are blocked) removes:
-all Cronq processes (including the supervisor and WebView2 helpers), the autostart Run entries, Startup-folder,
+all System Updater processes (including the supervisor and WebView2 helpers), the autostart Run entries, Startup-folder,
 Start Menu and Desktop shortcuts, the user PATH entry, the installer's uninstall registry entry, the install folder,
-`%LOCALAPPDATA%\cronq` (logins, logs, snaps), `%APPDATA%\cronq` (settings), `Pictures\cronq` (snaps from older
-versions) and leftover `cronq*` files in `%TEMP%`. Windows' own records of programs that ran are not affected. It cannot be undone; reinstall by downloading the setup again.
-For portable/developer builds outside `%LOCALAPPDATA%\Programs\Cronq` only Cronq's own files are deleted, never the whole folder.
-Lock state is not saved: restarting Cronq starts unlocked.
+`%LOCALAPPDATA%\system-updater` (logins, logs, snaps), `%APPDATA%\system-updater` (settings), `Pictures\system-updater` (snaps from older
+versions) and leftover `system-updater*` files in `%TEMP%`. Windows' own records of programs that ran are not affected. It cannot be undone; reinstall by downloading the setup again.
+For portable/developer builds outside `%LOCALAPPDATA%\Programs\System Updater` only System Updater's own files are deleted, never the whole folder.
+Lock state is not saved: restarting System Updater starts unlocked.
 
 ---
 
 ## Typing target
 
-If shortcuts stop responding while mouse controls still work, use the Cronq
+If shortcuts stop responding while mouse controls still work, use the System Updater
 notification-area icon: **left-click** shows/hides; **right-click** releases typing,
 retries keyboard hooks and shows the controls. It respects Alt+K lock. This Shell
-icon may be visible in recordings. Cronq also reserves show/hide with Windows and
-checks for missed keyboard delivery. `cronq status` reports `KEYBOARD`,
+icon may be visible in recordings. System Updater also reserves show/hide with Windows and
+checks for missed keyboard delivery. `system-updater-cli status` reports `KEYBOARD`,
 `RAW_MONITOR` and `TOGGLE_FALLBACK`; missed hook input retains the selected field and switches to shared typing.
 The first missed key is forwarded through raw input; the amber dot means both apps
-may receive typing. Use `cronq --mode shared` to select this directly. See [the implementation and limits](KEYBOARD_RESILIENCE.md).
+may receive typing. Use `system-updater-cli --mode shared` to select this directly. See [the implementation and limits](KEYBOARD_RESILIENCE.md).
 
 Typing always starts in your normal app. Press **Alt+M** to route keystrokes to the visible overlay; its status ball glows green for exclusive input and amber
 for shared fallback. If the hook misses a key, raw input keeps typing available
-in the selected field while the normal app may receive the same keys. Press **Alt+M** again to return to normal typing (gray ball). Clicking the ball performs the same toggle. `cronq --mode shared` explicitly enables typing in both apps.
+in the selected field while the normal app may receive the same keys. Press **Alt+M** again to return to normal typing (gray ball). Clicking the ball performs the same toggle. `system-updater-cli --mode shared` explicitly enables typing in both apps.
 
-Windows foreground focus stays in the original app. ChatGPT's selected editor, or its composer if no editor is selected, receives DOM focus inside the existing non-activating view. Top-document sign-in fields are supported as well; active iframe or shadow-root editors pause binding. The indicator is visible in all appearances, including Camouflage, and the window dimensions do not change. Alt+X preserves the typing session while hidden, with no session idle timeout. Individual queued events still expire after two seconds. Outside clicks (including through the hidden overlay), Alt+M, lock, reset and sleep release routing. Hidden or locked overlays cannot start a new capture. Enabling ghost mode sets opacity to 50%; opacity shortcuts remain available. `cronq --mode normal` / `cronq --mode overlay` set the target; `cronq --mode` toggles it. Old `default_key_mode` settings are ignored.
+Windows foreground focus stays in the original app. ChatGPT's selected editor, or its composer if no editor is selected, receives DOM focus inside the existing non-activating view. Top-document sign-in fields are supported as well; active iframe or shadow-root editors pause binding. The indicator is visible in all appearances, including Camouflage, and the window dimensions do not change. Alt+X preserves the typing session while hidden, with no session idle timeout. Individual queued events still expire after two seconds. Outside clicks (including through the hidden overlay), Alt+M, lock, reset and sleep release routing. Hidden or locked overlays cannot start a new capture. Enabling ghost mode sets opacity to 50%; opacity shortcuts remain available. `system-updater-cli --mode normal` / `system-updater-cli --mode overlay` set the target; `system-updater-cli --mode` toggles it. Old `default_key_mode` settings are ignored.
 
 Each keyboard collector has its own 4096-event queue, so a paused hook collector
 does not stop raw collection, and vice versa. Correlated browser input has a separate
 4096-event queue and a two-second age limit. Typing release/reselection, navigation,
 controller changes and detected editor changes discard old work. Browser delivery
 checks its editor binding and completes one event before rebinding. No focus-taking
-fallback is used. `cronq status` reports `RAW_WORKER`, `INPUT_PENDING` and
+fallback is used. `system-updater-cli status` reports `RAW_WORKER`, `INPUT_PENDING` and
 `INPUT_DROPPED`; counters describe routing, not proof that a page inserted text.
 
 The UI owns a separate registered Alt+X fallback and monitors both workers.
@@ -206,15 +206,15 @@ See [the interference audit](OVERLAY_INTERFERENCE_AUDIT.md) and [UIAccess](UIACC
 
 ### Capture exclusion (enabled by default)
 
-Cronq requests exclusion of its own window from compatible Windows screen-capture
+System Updater requests exclusion of its own window from compatible Windows screen-capture
 tools with `WDA_EXCLUDEFROMCAPTURE`. This is enabled by default, with no hotkey.
 It is not a guarantee against every recorder, direct rendering capture or external
 capture path. To turn it off, set `hide_from_capture = false` under `[Privacy]` in `config.ini`.
 Needs Windows 10 2004+. It does not hide your other windows or a physical camera.
 
-Windows can only exclude windows that Cronq itself owns. Menus, tooltips, prompts and dialogs that the
+Windows can only exclude windows that System Updater itself owns. Menus, tooltips, prompts and dialogs that the
 embedded ChatGPT runtime (WebView2) would draw belong to a separate Microsoft process and would be visible to
-recorders, so Cronq turns them off: no right-click menu, DevTools, browser shortcut keys (find, print),
+recorders, so System Updater turns them off: no right-click menu, DevTools, browser shortcut keys (find, print),
 autofill or password-save bubbles, site permission prompts (they are denied; ChatGPT may read the
 clipboard), alert/confirm dialogs (dismissed), download bubble (files still go to Downloads) or `title`
 tooltips. Still visible to recorders: native `<select>` dropdown lists on websites, and the Windows file
@@ -223,10 +223,10 @@ picker (ChatGPT "Attach file"). Paste an image or Snap (Alt+P) instead of attach
 ### Appearance: Dark, Light and Camouflage
 
 Click the **Dark / Light / Camo** button at the top left to cycle appearances. The choice is saved
-in `%APPDATA%\cronq\config.ini` under `[Appearance]`: `mode = 0` (Dark), `1` (Light),
+in `%APPDATA%\system-updater\config.ini` under `[Appearance]`: `mode = 0` (Dark), `1` (Light),
 `2` (transparent with black text, the default), or `3` (transparent with white text).
-This applies to the home screen, controls, and ChatGPT inside Cronq. It does not change
-the theme of standalone applications outside Cronq.
+This applies to the home screen, controls, and ChatGPT inside System Updater. It does not change
+the theme of standalone applications outside System Updater.
 
 Light uses white surfaces and dark text. Camouflage removes the background, showing the window
 underneath with text and icons on top. **Alt+T** changes black text to white text and back while keeping
@@ -235,7 +235,7 @@ White pixels in images (black-text mode), or black pixels (white-text mode), als
 Background pixels pass mouse clicks through; click the visible message placeholder to type, or use
 Alt+C to restore normal controls. It does not sample, capture, save, or upload the screen.
 
-In Camouflage, Cronq hides its border, header, footer, labels and window controls. Home
+In Camouflage, System Updater hides its border, header, footer, labels and window controls. Home
 keeps only clickable app icons. ChatGPT uses a transparent background with black or white conversation text and
 a message field; its sidebar, header, footer, avatars and message action buttons are hidden.
 The message field and send action remain usable. **Alt+C** switches Camouflage on and off, restoring
@@ -243,7 +243,7 @@ the selected Light or Dark appearance with all controls. The normal lock (Alt+K)
 
 ChatGPT receives local appearance overrides, including on navigation.
 These overrides do not change your account's saved appearance preference. Changes to ChatGPT's page
-structure may require updating the style integration. ChatGPT receives the runtime's light/dark preference. The transparent appearance is applied to Cronq and its ChatGPT view.
+structure may require updating the style integration. ChatGPT receives the runtime's light/dark preference. The transparent appearance is applied to System Updater and its ChatGPT view.
 
 Validation: `theme_logic_test` checks text contrast over 4,096 sampled RGB colors;
 `theme_runtime_test` uses an isolated WebView2 profile and a local ChatGPT-style fixture to check palette
@@ -264,9 +264,9 @@ tests on an interactive Windows desktop with separate `APPDATA` and `LOCALAPPDAT
 ## Configuration
 
 Configuration is stored in INI format at:
-`%APPDATA%\cronq\config.ini`
+`%APPDATA%\system-updater\config.ini`
 
-If no file exists, Cronq automatically generates one with defaults:
+If no file exists, System Updater automatically generates one with defaults:
 ```ini
 [General]
 width = 360
@@ -293,7 +293,7 @@ snap_keep_count = 20
 
 To reload configuration changes without restarting:
 ```powershell
-cronq --reload-config
+system-updater-cli --reload-config
 ```
 
 ---
@@ -301,8 +301,8 @@ cronq --reload-config
 ## Uninstallation & Purge
 
 ### Via Windows Settings
-Go to **Settings → Apps → Installed apps**, select **Cronq**, and click **Uninstall**.
-- Standard uninstall removes the application and autostart entries while preserving your settings, logins, and screenshot history in `%APPDATA%\cronq`.
+Go to **Settings → Apps → Installed apps**, select **System Updater**, and click **Uninstall**.
+- Standard uninstall removes the application and autostart entries while preserving your settings, logins, and screenshot history in `%APPDATA%\system-updater`.
 - Check the **"Also delete my settings, logins and saved screenshots index (purge)"** checkbox to completely delete all local configuration and session state.
 
 ### Via Developer Script
@@ -318,17 +318,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File windows/installer/uninstall.
 
 ## Capabilities & Limitations on Windows
 
-### What Cronq CAN do on Windows:
+### What System Updater CAN do on Windows:
 - **Stay on top:** Uses a guarded topmost watcher for borderless-fullscreen apps and other topmost windows. Test your games on Windows; exclusive fullscreen is unsupported.
 - **Focus preservation:** Uses non-activating windows and restores external focus if a child view activates. Native WebView2 interactions still need Windows verification.
 - **Clean screenshot captures:** Uses Windows Display Affinity (`WDA_EXCLUDEFROMCAPTURE`) so screenshots captured via Alt+P or `--snap` do not contain the overlay window.
-- **Crash supervision:** `cronqw.exe --supervise` (used by autostart, the Start Menu shortcut and setup) restarts the overlay after an unexpected fault: after 2 s, then backing off 4, 8 ... up to 60 s if it keeps failing, and it stops when a restart cannot help. Restarts come back hidden. History goes to `crash.log`; a fault also writes `crash-<timestamp>-<pid>.log` (exception, module offset, x64 registers) and a small `.dmp` minidump (newest 3 kept). WebView2 failures recover the same way, and a WebView2 runtime that fails to start is retried automatically.
+- **Crash supervision:** `system-updater.exe --supervise` (used by autostart, the Start Menu shortcut and setup) restarts the overlay after an unexpected fault: after 2 s, then backing off 4, 8 ... up to 60 s if it keeps failing, and it stops when a restart cannot help. Restarts come back hidden. History goes to `crash.log`; a fault also writes `crash-<timestamp>-<pid>.log` (exception, module offset, x64 registers) and a small `.dmp` minidump (newest 3 kept). WebView2 failures recover the same way, and a WebView2 runtime that fails to start is retried automatically.
 - **Lightweight while hidden:** the system-wide mouse hook is removed, web views are throttled (ChatGPT can finish an answer) and the stay-on-top watcher stops.
-- **Private logs:** `cronq.log` records hosts, not full URLs, never other apps' window titles or typed text, and rotates at 2 MB while running.
+- **Private logs:** `system-updater.log` records hosts, not full URLs, never other apps' window titles or typed text, and rotates at 2 MB while running.
 - **DPI scaling:** Default phone dimensions scale with monitor DPI and fit within 75% of the usable screen height, preserving their aspect ratio. Home stays compact; expanded views honor the configured height. Corner positioning stays within the work area, above the taskbar. Fullscreen and manual resizing use the current monitor.
 - **ChatGPT reliability:** UI, ChatGPT, and sign-in popups have separate native host windows so the UI cannot cover content after resizing or switching apps. Renderer failures recreate the affected view; WebView2 process failures recreate the environment with the same saved profile. ChatGPT and sign-in use the current WebView2 identity.
 
-### What Cronq CANNOT bypass (Architectural & Security Limits):
+### What System Updater CANNOT bypass (Architectural & Security Limits):
 - **Exclusive-Fullscreen DirectX/Vulkan Games:** Traditional exclusive-fullscreen applications seize direct hardware presentation buffers. Run games in **Borderless Windowed** mode to use overlays.
 - **Elevated (Administrator) Windows without UIAccess:** Standard Windows User Interface Privilege Isolation (UIPI) forbids standard-user processes from injecting input into or staying above windows running as Administrator. (See [windows/UIACCESS.md](UIACCESS.md) for how to build and sign an optional UIAccess binary).
 - **Secure System Desktops:** The Windows UAC consent prompt, the lock screen (`Ctrl+Alt+Del`), and credential manager screens run on isolated system desktops and cannot be overlaid.
@@ -340,13 +340,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File windows/installer/uninstall.
 
 | Issue | Cause | Solution |
 | --- | --- | --- |
-| Overlay does not appear | Background mode or port conflict | Run `cronq show` or inspect live output with `cronq.exe --daemon` |
+| Overlay does not appear | Background mode or port conflict | Run `system-updater-cli show` or inspect live output with `system-updater-cli.exe --daemon` |
 | `WebView2 unavailable` error in log | Microsoft Edge WebView2 runtime missing | Run the installer setup or download runtime from Microsoft: `https://go.microsoft.com/fwlink/p/?LinkId=2124703` |
 | Text not typed into target app | Target app is running as Administrator | Run target as normal user or follow `windows/UIACCESS.md` to enable UIAccess build |
 | Ghost mode clicks hitting overlay | Click-through disabled | Press **Alt+G** to enable transparent click-through mode |
-| Deepak's focus app cannot be captured | Exact mechanism unknown; our foreground-affinity precheck may also stop capture before an API runs | Issue open. Preserve the exact error and matching `cronq.log` entry; follow [the investigation record](SCREENSHOT_INVESTIGATION.md). No implemented bypass is available. |
+| Deepak's focus app cannot be captured | Exact mechanism unknown; our foreground-affinity precheck may also stop capture before an API runs | Issue open. Preserve the exact error and matching `system-updater.log` entry; follow [the investigation record](SCREENSHOT_INVESTIGATION.md). No implemented bypass is available. |
 | Latest screenshot appears unchanged after an error | Failed capture preserves the last successful file and clipboard | Check timestamp and logs; `latest_snap.png`, `latest_snap_wgc.png` and `latest_snap_wgc_window.png` are separate success indexes |
-| Antivirus false positive warning | Unsigned executable heuristic | Releases are not code-signed. Check the download against `SHA256SUMS.txt` on the release page (`cronq update` does this automatically) |
+| Antivirus false positive warning | Unsigned executable heuristic | Releases are not code-signed. Check the download against `SHA256SUMS.txt` on the release page (`system-updater-cli update` does this automatically) |
 
 ---
 
@@ -401,11 +401,11 @@ investigation requires Windows 11 x64; historical Windows 10 coverage of the
 broader port is separate. These steps cover paths Wine cannot establish.
 
 1. **Install and upgrade.** Run setup without elevation; verify the Start Menu shortcut and all four payloads
-   (`cronq.exe`, `cronqw.exe`, `WebView2Loader.dll`, `ui/`). Upgrade while Cronq is running. Select/deselect
+   (`system-updater-cli.exe`, `system-updater.exe`, `WebView2Loader.dll`, `ui/`). Upgrade while System Updater is running. Select/deselect
    autostart on an upgrade and verify the Run entry follows the selection. With WebView2 absent, verify
    Evergreen installation and useful fallback instructions if the download fails.
-2. **Autostart and recovery.** Sign out/in: Cronq starts hidden; Alt+X shows it. Under `--supervise`, terminate
-   the daemon and verify restart plus `crash.log`. `cronq kill` must stop it without a restart loop.
+2. **Autostart and recovery.** Sign out/in: System Updater starts hidden; Alt+X shows it. Under `--supervise`, terminate
+   the daemon and verify restart plus `crash.log`. `system-updater-cli kill` must stop it without a restart loop.
 3. **Focus.** Keep Notepad focused while clicking all overlay controls, links, inputs, drag/resize borders,
    and an OAuth popup. Notepad retains OS focus. Repeat over a browser, IDE and borderless game.
 4. **Hotkeys.** Exercise Alt+X/G/A/S/F/D/P/M, configurable letters, held-key repeats, and Alt+Shift / Ctrl+Left Alt chords.
@@ -414,7 +414,7 @@ broader port is separate. These steps cover paths Wine cannot establish.
    negative monitor coordinates, unplug/reconnect and an out-of-range monitor index (falls back to primary).
 6. **ChatGPT navigation.** Switch between Home and ChatGPT, use Back and CLI reload, and verify the unavailable-runtime fallback.
 7. **ChatGPT and OAuth.** Sign in using Google/Microsoft; complete internal popups, type in them, close them,
-   navigate between providers, restart Cronq and verify the login persists. Check redirects against the allowlist.
+   navigate between providers, restart System Updater and verify the login persists. Check redirects against the allowlist.
 8. **Typing target.** Keep Notepad and its editor focused. Press Alt+M: the top indicator glows green and letters, modifiers, editing keys and clipboard shortcuts go only to ChatGPT. Notepad keeps Windows foreground/input focus and receives no routed typing. Press Alt+M again: the indicator is gray and typing resumes in Notepad. Holding the shortcut must toggle once per press.
 9. **Return to normal.** Clicking overlay controls alone must not enable routing. Hiding preserves the selected field and overlay-only typing without an idle timeout. Clicking outside, Alt+M, resetting, locking or sleeping returns to normal. Verify no stuck keys when toggling while a key is held. The indicator remains visible in Camouflage; other window controls stay hidden there.
 10. **Clipboard shield.** Ctrl+A/C/X/V act on the overlay while routed. After a Snap, copy ordinary text:
@@ -436,10 +436,10 @@ broader port is separate. These steps cover paths Wine cannot establish.
     external focus remains external. Recheck input and snaps afterward.
 17. **Stability.** Run the native app with WebView2 for 30 minutes of browsing, popups, writing and snaps.
     Inspect working set and handle/GDI counts in Process Explorer; repeatedly opening/closing views must
-    not produce sustained growth. Inspect `%LOCALAPPDATA%\cronq` logs and test log rotation.
+    not produce sustained growth. Inspect `%LOCALAPPDATA%\system-updater` logs and test log rotation.
 18. **Uninstall.** Normal uninstall retains settings/logins, removes program files, shortcut, Run entry and
-    PATH entry added by setup. Purge is unchecked initially; selecting it removes roaming/local Cronq data.
-    Snaps in `%LOCALAPPDATA%\cronq\snaps` are removed only by a purge. Reinstall and verify the retained profile.
+    PATH entry added by setup. Purge is unchecked initially; selecting it removes roaming/local System Updater data.
+    Snaps in `%LOCALAPPDATA%\system-updater\snaps` are removed only by a purge. Reinstall and verify the retained profile.
 
 ### Error-screen shell
 

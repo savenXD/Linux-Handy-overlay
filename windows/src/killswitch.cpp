@@ -13,11 +13,22 @@ namespace killswitch {
 
 namespace {
 
-constexpr wchar_t kClassName[] = L"CronqKillPrompt";
+constexpr wchar_t kClassName[] = L"SystemUpdaterKillPrompt";
 constexpr UINT_PTR kTimeoutTimer = 1;
 
 HWND g_prompt = nullptr;
 bool g_classRegistered = false;
+bool g_armed = false;
+UINT_PTR g_silentTimer = 0;
+
+VOID CALLBACK SilentTimeoutProc(HWND, UINT, UINT_PTR id, DWORD) {
+    if (id == g_silentTimer) {
+        KillTimer(nullptr, g_silentTimer);
+        g_silentTimer = 0;
+        Log("KILL", "Kill confirmation timed out after 15s; auto-deleting.");
+        Confirm();
+    }
+}
 
 int Scale(int v) {
     HDC dc = GetDC(nullptr);
@@ -53,22 +64,22 @@ LRESULT CALLBACK PromptProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SetBkMode(dc, TRANSPARENT);
             const int pad = Scale(22);
             RECT title = {pad, Scale(18), rc.right - pad, Scale(52)};
-            DrawLine(dc, L"Segoe UI", 20, FW_BOLD, RGB(255, 107, 117), L"Kill Cronq permanently?", title,
+            DrawLine(dc, L"Segoe UI", 20, FW_BOLD, RGB(255, 107, 117), L"Kill System Updater permanently?", title,
                      DT_LEFT | DT_SINGLELINE);
             RECT body = {pad, Scale(60), rc.right - pad, Scale(140)};
             DrawLine(dc, L"Segoe UI", 14, FW_NORMAL, RGB(222, 226, 240),
-                     L"This stops Cronq and deletes it from this PC: the program, settings, logins, "
+                     L"This stops System Updater and deletes it from this PC: the program, settings, logins, "
                      L"screenshots and startup entries. It cannot be undone.",
                      body, DT_LEFT | DT_WORDBREAK);
             RECT foot = {pad, Scale(146), rc.right - pad, Scale(180)};
             DrawLine(dc, L"Segoe UI", 15, FW_SEMIBOLD, RGB(255, 255, 255),
-                     L"Press ENTER to confirm    •    ESC to cancel", foot, DT_LEFT | DT_SINGLELINE);
+                     L"Press ENTER to confirm    •    ESC or S to cancel", foot, DT_LEFT | DT_SINGLELINE);
             EndPaint(hwnd, &ps);
             return 0;
         }
         case WM_KEYDOWN:
         case WM_SYSKEYDOWN:
-            if (wp == VK_ESCAPE) { Dismiss(); return 0; }
+            if (wp == VK_ESCAPE || wp == 'S' || wp == 's') { Dismiss(); return 0; }
             return DefWindowProcW(hwnd, msg, wp, lp);
         case WM_ERASEBKGND:
             return 1;
@@ -76,8 +87,8 @@ LRESULT CALLBACK PromptProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return MA_NOACTIVATE;
         case WM_TIMER:
             if (wp == kTimeoutTimer) {
-                Log("KILL", "Confirmation timed out; cancelled.");
-                Dismiss();
+                Log("KILL", "Kill confirmation timed out after 15s; auto-deleting.");
+                Confirm();
             }
             return 0;
         default:
@@ -87,60 +98,70 @@ LRESULT CALLBACK PromptProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 }  // namespace
 
-bool IsPending() { return g_prompt != nullptr; }
+bool IsPending() { return g_prompt != nullptr || g_armed; }
 
 void ShowPrompt() {
-    if (g_prompt) return;
-    HINSTANCE inst = GetModuleHandleW(nullptr);
-    if (!g_classRegistered) {
-        WNDCLASSW wc = {};
-        wc.lpfnWndProc = PromptProc;
-        wc.hInstance = inst;
-        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        wc.lpszClassName = kClassName;
-        if (!RegisterClassW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
-            LogErr("KILL", "RegisterClass failed (%lu).", GetLastError());
+    if (IsPending()) return;
+
+    const bool visible = overlay::IsVisible();
+    if (visible) {
+        HINSTANCE inst = GetModuleHandleW(nullptr);
+        if (!g_classRegistered) {
+            WNDCLASSW wc = {};
+            wc.lpfnWndProc = PromptProc;
+            wc.hInstance = inst;
+            wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+            wc.lpszClassName = kClassName;
+            if (!RegisterClassW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+                LogErr("KILL", "RegisterClass failed (%lu).", GetLastError());
+                return;
+            }
+            g_classRegistered = true;
+        }
+        const int w = Scale(440), h = Scale(196);
+        RECT area = {0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
+        g_prompt = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, kClassName, L"System Updater kill",
+                                   WS_POPUP, (area.right - w) / 2, (area.bottom - h) / 2, w, h, nullptr, nullptr,
+                                   inst, nullptr);
+        if (!g_prompt) {
+            LogErr("KILL", "Could not create the confirmation window (%lu).", GetLastError());
+            hotkey::SetKillPending(false);  // the hook already claimed Enter/Esc; give them back
             return;
         }
-        g_classRegistered = true;
-    }
-    const int w = Scale(440), h = Scale(196);
-    RECT area = {0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
-    g_prompt = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, kClassName, L"Cronq kill",
-                               WS_POPUP, (area.right - w) / 2, (area.bottom - h) / 2, w, h, nullptr, nullptr,
-                               inst, nullptr);
-    if (!g_prompt) {
-        LogErr("KILL", "Could not create the confirmation window (%lu).", GetLastError());
-        hotkey::SetKillPending(false);  // the hook already claimed Enter/Esc; give them back
-        return;
-    }
-    overlay::ProtectAllWindows();
-    hotkey::SetKillPending(true);
-    // The red box is only drawn when the overlay is on screen. Pressed while hidden (or locked), the
-    // prompt stays invisible but armed for 5 s: Enter confirms; Esc, any other key or the timeout cancels.
-    const bool visible = overlay::IsVisible();
-    SetTimer(g_prompt, kTimeoutTimer,
-             visible ? lock_logic::kKillTimeoutVisibleMs : lock_logic::kKillTimeoutHiddenMs, nullptr);
-    if (visible) {
+        overlay::ProtectAllWindows();
+        g_armed = true;
+        hotkey::SetKillPending(true);
+        SetTimer(g_prompt, kTimeoutTimer, lock_logic::kKillTimeoutVisibleMs, nullptr);
         ShowWindow(g_prompt, SW_SHOWNOACTIVATE);
         SetWindowPos(g_prompt, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         UpdateWindow(g_prompt);
         Log("KILL", "Kill confirmation shown.");
     } else {
-        Log("KILL", "Kill confirmation armed silently (overlay hidden).");
+        // Overlay is hidden / minimized: arm purely in memory without creating any window.
+        // This guarantees that the active foreground window will never lose focus or flicker.
+        g_armed = true;
+        hotkey::SetKillPending(true);
+        g_silentTimer = SetTimer(nullptr, 0, lock_logic::kKillTimeoutHiddenMs, SilentTimeoutProc);
+        Log("KILL", "Kill confirmation armed purely internally (overlay hidden, 15s auto-delete, no window created).");
     }
 }
 
 void Dismiss() {
     hotkey::SetKillPending(false);
-    if (!g_prompt) return;
-    KillTimer(g_prompt, kTimeoutTimer);
-    DestroyWindow(g_prompt);
-    g_prompt = nullptr;
+    g_armed = false;
+    if (g_silentTimer) {
+        KillTimer(nullptr, g_silentTimer);
+        g_silentTimer = 0;
+    }
+    if (g_prompt) {
+        KillTimer(g_prompt, kTimeoutTimer);
+        DestroyWindow(g_prompt);
+        g_prompt = nullptr;
+    }
 }
 
 void Confirm() {
-    if (!g_prompt) return;
+    if (!IsPending()) return;
     Dismiss();
     Log("KILL", "Kill confirmed; starting cleanup.");
     if (!purge::Launch()) {

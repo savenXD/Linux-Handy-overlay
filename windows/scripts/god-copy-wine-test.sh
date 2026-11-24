@@ -2,7 +2,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="${CRONQ_BIN_DIR:-$HERE/build-mingw}"
-WORK=$(mktemp -d /tmp/cronq-god-copy.XXXXXX)
+WORK=$(mktemp -d /tmp/system-updater-god-copy.XXXXXX)
 echo "Test artifacts: $WORK"
 cleanup() {
  WINEPREFIX="$WORK/prefix" wineserver -k >/dev/null 2>&1 || true
@@ -24,14 +24,14 @@ from pathlib import Path
 import sys
 for user in (Path(sys.argv[1])/'drive_c/users').iterdir():
  if user.name in ('Public','Default'): continue
- config=user/'AppData/Roaming/cronq/config.ini'
+ config=user/'AppData/Roaming/system-updater/config.ini'
  config.parent.mkdir(parents=True,exist_ok=True)
  config.write_text('[Privacy]\nhide_from_capture = false\n')
 PY
-wine "$BIN/cronq.exe" --daemon >"$WORK/daemon.log" 2>&1 &
+wine "$BIN/system-updater-cli.exe" --daemon >"$WORK/daemon.log" 2>&1 &
 for _ in {1..30}; do
- if wine "$BIN/cronq.exe" status 2>/dev/null | rg -q VISIBLE=; then break; fi
+ if wine "$BIN/system-updater-cli.exe" status 2>/dev/null | rg -q VISIBLE=; then break; fi
  sleep 0.1
 done
 timeout 60 wine "$BIN/god_copy_runtime_test.exe" | tee "$WORK/runtime.log"
-wine "$BIN/cronq.exe" quit >/dev/null
+wine "$BIN/system-updater-cli.exe" quit >/dev/null

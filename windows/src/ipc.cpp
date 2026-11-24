@@ -42,10 +42,10 @@ std::wstring PipeName() {
     wchar_t user[256] = L"user";
     DWORD n = 256;
     if (!GetUserNameW(user, &n)) lstrcpyW(user, L"user");
-    std::wstring name = L"\\\\.\\pipe\\cronq-";
+    std::wstring name = L"\\\\.\\pipe\\system-updater-";
     for (wchar_t* p = user; *p; ++p) name += (*p == L'\\' || *p == L'/') ? L'_' : *p;
     // Pipe names are machine-wide: the same account signed in twice (console + Remote Desktop)
-    // must get one Cronq per session, not fight over a single pipe.
+    // must get one System Updater per session, not fight over a single pipe.
     DWORD session = 0;
     if (ProcessIdToSessionId(GetCurrentProcessId(), &session)) name += L"-" + std::to_wstring(session);
     return name;
@@ -335,13 +335,13 @@ bool Send(const std::string& command, std::string* response) {
 }
 
 bool StartServer() {
-    // FIRST_PIPE_INSTANCE makes creation fail if another cronq already owns the pipe.
+    // FIRST_PIPE_INSTANCE makes creation fail if another System Updater already owns the pipe.
     g_firstPipe = CreateNamedPipeW(
         PipeName().c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
         PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
         PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, Security().Get());
     if (g_firstPipe == INVALID_HANDLE_VALUE) {
-        LogErr("MAIN", "Another instance of Cronq is already running (pipe error %lu).", GetLastError());
+        LogErr("MAIN", "Another instance of System Updater is already running (pipe error %lu).", GetLastError());
         return false;
     }
 

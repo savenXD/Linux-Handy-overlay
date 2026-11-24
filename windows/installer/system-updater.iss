@@ -1,4 +1,4 @@
-; Cronq Inno Setup Installer Script
+; System Updater Inno Setup Installer Script
 ; Targets Windows 10 (2004+) and Windows 11 x64
 ; Per-user installation (no administrator privileges required)
 
@@ -7,50 +7,50 @@
 #endif
 
 [Setup]
-AppId=Cronq.Windows
+AppId=SystemUpdater.Windows
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19041
-AppName=Cronq
+AppName=System Updater
 AppVersion={#AppVersion}
-AppPublisher=Cronq
-DefaultDirName={localappdata}\Programs\Cronq
+AppPublisher=System Updater
+DefaultDirName={localappdata}\Programs\System Updater
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=cronq-setup-{#AppVersion}
+OutputBaseFilename=system-updater-setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 ChangesEnvironment=yes
-UninstallDisplayIcon={app}\cronqw.exe
+UninstallDisplayIcon={app}\system-updater.exe
 CloseApplications=no
 
 [Tasks]
-Name: "autostart"; Description: "Start Cronq automatically when I sign in"; GroupDescription: "Options:"; Flags: checkedonce
-Name: "addtopath"; Description: "Add Cronq to user PATH (enables 'cronq' in any terminal)"; GroupDescription: "Options:"; Flags: unchecked
+Name: "autostart"; Description: "Start System Updater automatically when I sign in"; GroupDescription: "Options:"; Flags: checkedonce
+Name: "addtopath"; Description: "Add System Updater command-line helper to user PATH (enables 'system-updater-cli' in any terminal)"; GroupDescription: "Options:"; Flags: unchecked
 
 [Files]
-Source: "..\dist\cronq.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\cronqw.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\system-updater-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\system-updater.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\WebView2Loader.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\ui\*"; DestDir: "{app}\ui"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\dist\lm-runtime\*"; DestDir: "{app}\lm-runtime"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\Cronq"; Filename: "{app}\cronqw.exe"; Parameters: "--supervise --show"; WorkingDir: "{app}"
+Name: "{userprograms}\System Updater"; Filename: "{app}\system-updater.exe"; Parameters: "--supervise --show"; WorkingDir: "{app}"
 
 [InstallDelete]
 ; The kill switch is native since 1.2; remove the old PowerShell helper on upgrade.
 Type: files; Name: "{app}\killswitch.ps1"
 
 [Run]
-Filename: "{app}\cronqw.exe"; Parameters: "--supervise --show"; Description: "Launch Cronq"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\system-updater.exe"; Parameters: "--supervise --show"; Description: "Launch System Updater"; Flags: nowait postinstall skipifsilent
 
 [Registry]
 ; Autostart Run key
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Cronq"; ValueData: """{app}\cronqw.exe"" --supervise"; Flags: uninsdeletevalue; Tasks: autostart
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Cronq"; Flags: deletevalue; Check: not WizardIsTaskSelected('autostart')
-Root: HKCU; Subkey: "Software\Cronq\Installer"; ValueType: dword; ValueName: "PathAdded"; ValueData: "1"; Flags: uninsdeletevalue; Check: NeedsAddPath(ExpandConstant('{app}')); Tasks: addtopath
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "System Updater"; ValueData: """{app}\system-updater.exe"" --supervise"; Flags: uninsdeletevalue; Tasks: autostart
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "System Updater"; Flags: deletevalue; Check: not WizardIsTaskSelected('autostart')
+Root: HKCU; Subkey: "Software\System Updater\Installer"; ValueType: dword; ValueName: "PathAdded"; ValueData: "1"; Flags: uninsdeletevalue; Check: NeedsAddPath(ExpandConstant('{app}')); Tasks: addtopath
 ; User PATH addition
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:GetUserPath|{app}}"; Check: NeedsAddPath(ExpandConstant('{app}')); Tasks: addtopath
 
@@ -80,19 +80,19 @@ begin
   else Result := Original + ';' + Param;
 end;
 
-function StopRunningCronq(Dir: string): Boolean;
+function StopRunningSystemUpdater(Dir: string): Boolean;
 var
   ResultCode: Integer;
   Exe: string;
   Attempt: Integer;
 begin
   Result := True;
-  Exe := Dir + '\cronq.exe';
+  Exe := Dir + '\system-updater-cli.exe';
   if FileExists(Exe) then
   begin
     if not Exec(Exe, 'kill', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then begin Result := False; exit; end;
     for Attempt := 1 to 150 do begin
-      if FindWindowByClassName('CronqOverlayWindow') = 0 then exit;
+      if FindWindowByClassName('SystemUpdaterOverlayWindow') = 0 then exit;
       Sleep(100);
     end;
     Result := False;
@@ -141,7 +141,7 @@ begin
       MsgBox('Microsoft Edge WebView2 Runtime is required for full functionality.'#13#10 +
              'Please download and install it manually from:'#13#10 +
              'https://go.microsoft.com/fwlink/p/?LinkId=2124703'#13#10 +
-             'Cronq will degrade gracefully in fallback mode until installed.',
+             'System Updater will degrade gracefully in fallback mode until installed.',
              mbInformation, MB_OK);
     end;
   end;
@@ -149,8 +149,8 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  if not StopRunningCronq(ExpandConstant('{app}')) then begin
-    Result := 'Cronq did not stop. Close it and retry setup.'; exit;
+  if not StopRunningSystemUpdater(ExpandConstant('{app}')) then begin
+    Result := 'System Updater did not stop. Close it and retry setup.'; exit;
   end;
   EnsureWebView2Runtime();
   Result := '';
@@ -162,7 +162,7 @@ var
   P: Integer;
   Owned: Cardinal;
 begin
-  if not RegQueryDWordValue(HKEY_CURRENT_USER, 'Software\Cronq\Installer', 'PathAdded', Owned) then exit;
+  if not RegQueryDWordValue(HKEY_CURRENT_USER, 'Software\System Updater\Installer', 'PathAdded', Owned) then exit;
   if Owned <> 1 then exit;
   if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Original) then exit;
   Updated := '';
@@ -189,7 +189,7 @@ begin
   if UninstallSilent then exit;
   Choice := CreateCustomForm(ScaleX(480), ScaleY(120), False, False);
   try
-    Choice.Caption := 'Cronq data';
+    Choice.Caption := 'System Updater data';
     Choice.ClientWidth := ScaleX(480);
     Choice.ClientHeight := ScaleY(120);
     PurgeCheckBox := TCheckBox.Create(Choice);
@@ -220,16 +220,16 @@ var
 begin
   if CurUninstallStep = usUninstall then
   begin
-    if not StopRunningCronq(ExpandConstant('{app}')) then
-      RaiseException('Cronq did not stop. Close it and retry uninstall.');
+    if not StopRunningSystemUpdater(ExpandConstant('{app}')) then
+      RaiseException('System Updater did not stop. Close it and retry uninstall.');
     RemoveAppPath();
   end
   else if CurUninstallStep = usPostUninstall then
   begin
     if ShouldPurge then
     begin
-      AppDataDir := ExpandConstant('{userappdata}\cronq');
-      LocalAppDataDir := ExpandConstant('{localappdata}\cronq');
+      AppDataDir := ExpandConstant('{userappdata}\system-updater');
+      LocalAppDataDir := ExpandConstant('{localappdata}\system-updater');
       DelTree(AppDataDir, True, True, True);
       DelTree(LocalAppDataDir, True, True, True);
     end;

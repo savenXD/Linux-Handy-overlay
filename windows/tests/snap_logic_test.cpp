@@ -61,7 +61,7 @@ int main() {
     const uint8_t data1[] = "hello world";
     CHECK(Base64Encode(data1, 11) == "aGVsbG8gd29ybGQ=");
 
-    const uint8_t data2[] = "cronq";
+    const uint8_t data2[] = "system-updater";
     CHECK(Base64Encode(data2, 5) == "Y3JvbnE=");
 
     CHECK(Base64Encode(nullptr, 0) == "");

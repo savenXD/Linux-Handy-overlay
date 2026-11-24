@@ -1,7 +1,7 @@
 # Explicit interactive test of the running overlay; no destructive shortcuts.
 param([string]$BinDir=(Join-Path $PSScriptRoot '../build/Release'))
 $ErrorActionPreference='Stop'
-$cli=Join-Path $BinDir 'cronq.exe';$keys=Join-Path $BinDir 'sendkeys.exe'
+$cli=Join-Path $BinDir 'system-updater-cli.exe';$keys=Join-Path $BinDir 'sendkeys.exe'
 function Geometry {
     $value=& $cli --get-geometry
     if($value -notmatch 'X=(-?\d+) Y=(-?\d+) W=(\d+) H=(\d+)'){throw "Unexpected geometry: $value"}

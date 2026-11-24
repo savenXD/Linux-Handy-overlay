@@ -146,7 +146,7 @@ int main(int argc, char** argv) {
     WNDCLASSW wc{};
     wc.lpfnWndProc = Paint;
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"CronqCaptureTest";
+    wc.lpszClassName = L"System UpdaterCaptureTest";
     RegisterClassW(&wc);
     HWND background =
         CreateWindowExW(WS_EX_TOPMOST | WS_EX_NOACTIVATE, wc.lpszClassName, L"Capture test background",

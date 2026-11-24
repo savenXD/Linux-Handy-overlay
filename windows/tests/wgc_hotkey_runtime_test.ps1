@@ -3,9 +3,9 @@
 param([string]$BinDir = (Join-Path $PSScriptRoot '../build/Release'))
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$cli = Join-Path $BinDir 'cronq.exe'
+$cli = Join-Path $BinDir 'system-updater-cli.exe'
 $keys = Join-Path $BinDir 'sendkeys.exe'
-$log = Join-Path $env:LOCALAPPDATA 'cronq/cronq.log'
+$log = Join-Path $env:LOCALAPPDATA 'system-updater/system-updater.log'
 function Attempts([switch]$Window) {
     if (!(Test-Path $log)) { return 0 }
     $pattern = if ($Window) { 'WGC window experimental capture requested' } else { 'WGC experimental capture requested' }

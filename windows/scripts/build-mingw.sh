@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cross-compiles cronq.exe, cronqw.exe, sendkeys.exe and config_test.exe on Linux with llvm-mingw.
+# Cross-compiles system-updater-cli.exe, system-updater.exe, sendkeys.exe and config_test.exe on Linux with llvm-mingw.
 # Output: windows/build-mingw/   (git-ignored)
 # Needs: cmake, and llvm-mingw in $LLVM_MINGW (default: ~/.local/llvm-mingw).
 # CRONQ_WEBVIEW2=ON windows/scripts/build-mingw.sh   also builds with WebView2 (downloads the SDK once).

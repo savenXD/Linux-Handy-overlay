@@ -162,7 +162,7 @@ int main(int argc, char**) {
         check("title attribute updates avoid subtree scans",
               EvalChat(L"window.__perfScans===0 && !document.body.hasAttribute('title')")=="true");
         EvalChat(L"Element.prototype.querySelectorAll=window.__perfQuery;document.querySelector('section').remove()");
-        HWND external=CreateWindowW(L"STATIC",L"Cronq focus receiver",WS_OVERLAPPEDWINDOW|WS_VISIBLE,
+        HWND external=CreateWindowW(L"STATIC",L"System Updater focus receiver",WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                                     600,100,400,300,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
         HWND editor=CreateWindowW(L"EDIT",L"",WS_CHILD|WS_VISIBLE,10,10,350,220,
                                   external,nullptr,GetModuleHandleW(nullptr),nullptr);

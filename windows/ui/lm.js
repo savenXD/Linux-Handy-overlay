@@ -588,7 +588,7 @@ reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /
       const choices = {
         hide:['Hide the overlay?', 'The reply will continue in the background.', 'Hide overlay'],
         leave:['Leave this chat?', 'The reply will continue in the background.', 'Leave chat'],
-        quit:['Quit Cronq?', 'The model will stop and saved chat history will be kept.', 'Quit Cronq'],
+        quit:['Quit System Updater?', 'The model will stop and saved chat history will be kept.', 'Quit System Updater'],
         stop:['Stop the model?', 'This will interrupt the current reply.', 'Stop model']
       };
       if (Object.hasOwn(choices,m.action) && m.requestId !== lastNativeConfirmationId) {

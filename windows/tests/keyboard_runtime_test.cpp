@@ -1,4 +1,4 @@
-// Run against an isolated Cronq daemon on an interactive Windows desktop.
+// Run against an isolated System Updater daemon on an interactive Windows desktop.
 // Faults are confined to this fixture's hooks, which are always removed on exit.
 #include "common.h"
 #include "ipc.h"
@@ -21,7 +21,7 @@ LRESULT CALLBACK BrokenHook(int code, WPARAM wp, LPARAM lp) {
     }
     if (mode == 3 && key->vkCode != 'X') return CallNextHookEx(nullptr, code, wp, lp);
     // Model both kinds of bad neighbour: skip the rest of the chain but allow
-    // Windows input, or consume input completely before Cronq sees it.
+    // Windows input, or consume input completely before System Updater sees it.
     return mode == 1 ? 1 : 0;
 }
 DWORD WINAPI BlockThread(void*) {
@@ -84,7 +84,7 @@ void Alt(WORD vk) {
 }
 }
 int main() {
-    HWND overlay = FindWindowW(L"CronqOverlayWindow", nullptr);
+    HWND overlay = FindWindowW(L"SystemUpdaterOverlayWindow", nullptr);
     if (!overlay || !Has("LOCKED=FALSE") || !Has("RAW_MONITOR=TRUE")) {
         std::puts("FAIL: requires unlocked isolated daemon with default Alt+X and raw keyboard support");
         return 1;
@@ -97,7 +97,7 @@ int main() {
     WNDCLASSW wc{};
     wc.hInstance = GetModuleHandleW(nullptr);
     wc.lpfnWndProc = DefWindowProcW;
-    wc.lpszClassName = L"CronqKeyboardConflictFixture";
+    wc.lpszClassName = L"System UpdaterKeyboardConflictFixture";
     RegisterClassW(&wc);
     HWND first = CreateWindowW(wc.lpszClassName, L"Keyboard fixture A", WS_OVERLAPPEDWINDOW,
                                50, 50, 300, 200, nullptr, nullptr, wc.hInstance, nullptr);
@@ -135,7 +135,7 @@ int main() {
     SendInput(600, burst, sizeof(INPUT)); Pump(800);
     check("batched repeated letters are neither duplicated nor dropped", Metric("KEY_EVENTS") == burstBefore + 300);
     Alt('X');
-    check("show/hide survives an upstream hook that skips Cronq", Has("VISIBLE=FALSE"));
+    check("show/hide survives an upstream hook that skips System Updater", Has("VISIBLE=FALSE"));
     check("hide retains shared typing", Has("TARGET=OVERLAY") && Has("GRAB=SHARED"));
     StopBlocker();
     const long recovered = Metric("KEY_EVENTS");

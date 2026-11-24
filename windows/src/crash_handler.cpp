@@ -72,7 +72,7 @@ LONG WINAPI CrashFilter(EXCEPTION_POINTERS* ep) {
     for (DWORD i = 0; i < stamp.size && pos < sizeof(path) / sizeof(path[0]) - 1; ++i)
         path[pos++] = stamp.data[i];
     Report& r = g_report;
-    r.Text("Cronq crash report\r\n");
+    r.Text("System Updater crash report\r\n");
     r.Field("Exception: ", ep->ExceptionRecord->ExceptionCode);
     r.Field("Flags: ", ep->ExceptionRecord->ExceptionFlags);
     const auto address = reinterpret_cast<uintptr_t>(ep->ExceptionRecord->ExceptionAddress);

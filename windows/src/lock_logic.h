@@ -18,9 +18,9 @@ struct State {
 Action Evaluate(unsigned vk, bool down, bool wasDown, unsigned mods, bool kHeld, bool xHeld,
                 const State& state);
 
-// Kill confirmation timeout: shorter while the overlay is hidden (no visible prompt).
+// Kill confirmation timeout: 15s auto-delete countdown unless cancelled with Esc.
 constexpr unsigned kKillTimeoutVisibleMs = 15000;
-constexpr unsigned kKillTimeoutHiddenMs = 5000;
+constexpr unsigned kKillTimeoutHiddenMs = 15000;
 
 }  // namespace lock_logic
 }  // namespace cronq

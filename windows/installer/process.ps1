@@ -1,21 +1,21 @@
 # Shared by the developer install/uninstall scripts. Wait only for processes from this installation.
-function Wait-CronqExit {
+function Wait-SystemUpdaterExit {
     param(
         [Parameter(Mandatory = $true)][string]$InstallDir,
         [ValidateRange(0, 300)][int]$TimeoutSeconds = 15
     )
-    $cronqDeadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     while ($true) {
-        $cronqRunning = @(Get-Process -Name cronq,cronqw -ErrorAction SilentlyContinue | Where-Object {
+        $running = @(Get-Process -Name 'system-updater','system-updater-cli' -ErrorAction SilentlyContinue | Where-Object {
             try {
-                $cronqCandidatePath = $_.Path
-                $cronqCandidatePath -and
-                    ([IO.Path]::GetDirectoryName($cronqCandidatePath).TrimEnd('\') -ieq $InstallDir.TrimEnd('\'))
+                $candidatePath = $_.Path
+                $candidatePath -and
+                    ([IO.Path]::GetDirectoryName($candidatePath).TrimEnd('\') -ieq $InstallDir.TrimEnd('\'))
             } catch { $false } # A process may exit while its path is being queried.
         })
-        if ($cronqRunning.Count -eq 0) { return }
-        if ([DateTime]::UtcNow -ge $cronqDeadline) {
-            throw "Cronq is still running from $InstallDir. Close it before continuing."
+        if ($running.Count -eq 0) { return }
+        if ([DateTime]::UtcNow -ge $deadline) {
+            throw "System Updater is still running from $InstallDir. Close it before continuing."
         }
         Start-Sleep -Milliseconds 100
     }

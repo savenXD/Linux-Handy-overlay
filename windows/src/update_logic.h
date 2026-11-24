@@ -1,4 +1,4 @@
-// Pure helpers for `cronq update` (no Win32, unit-testable).
+// Pure helpers for `system-updater-cli update` (no Win32, unit-testable).
 #pragma once
 
 #include <string>

@@ -162,7 +162,7 @@ void Fail(const char* operation, HRESULT hr) {
     g_failure =
         hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)
             ? "WebView2 runtime not installed. Get it at https://go.microsoft.com/fwlink/p/?LinkId=2124703"
-            : "WebView2 unavailable. See cronq.log; install Microsoft Edge WebView2 Runtime.";
+            : "WebView2 unavailable. See system-updater.log; install Microsoft Edge WebView2 Runtime.";
     ui::Reset();
     g.uiLoaded = false;
     if (g.popup) {
@@ -173,7 +173,7 @@ void Fail(const char* operation, HRESULT hr) {
     g.environment.Reset();
     g_shuttingDown = true;
     // Transient failures (runtime updating, low memory, runtime installed later) recover on their own:
-    // try again after 5 s, then 10, 20 ... 120 s, instead of staying broken until Cronq restarts.
+    // try again after 5 s, then 10, 20 ... 120 s, instead of staying broken until System Updater restarts.
     if (g_parent && !g_retryTimer) {
         const int64_t delay = std::max<int64_t>(1000, g_initBackoff.Next(NowUs() / 1000));
         g_retryParent = g_parent;
@@ -281,7 +281,7 @@ bool ConfigureView(int i) {
         ComString uri;
         if (!Check(a->get_Uri(&uri.p), "navigation get_Uri")) return;
         const auto text = uri.Text();
-        if (i == kUi && text != "https://cronq.ui/index.html") {
+        if (i == kUi && text != "https://system-updater.ui/index.html") {
             Check(a->put_Cancel(TRUE), "block UI navigation");
             return;
         }
@@ -394,13 +394,13 @@ bool ConfigureView(int i) {
             }
         }
         if (!Check(virtualHost->SetVirtualHostNameToFolderMapping(
-                       L"cronq.ui", folder.c_str(), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW),
+                       L"system-updater.ui", folder.c_str(), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW),
                    "SetVirtualHostNameToFolderMapping"))
             return false;
         ok &= BIND(i, WebMessageReceived, ICoreWebView2WebMessageReceivedEventArgs*, [](auto* a) {
             ComString source, text;
             if (!Check(a->get_Source(&source.p), "message get_Source") ||
-                source.Text() != "https://cronq.ui/index.html")
+                source.Text() != "https://system-updater.ui/index.html")
                 return;
             if (Check(a->get_WebMessageAsJson(&text.p), "get_WebMessageAsJson")) ui::OnMessage(text.Text());
         });
@@ -455,10 +455,10 @@ void CreateView(int i) {
     // leaving the full-window black UI surface above the remote page.
     WNDCLASSW hostClass{};
     hostClass.hInstance = GetModuleHandleW(nullptr);
-    hostClass.lpszClassName = L"CronqWebViewHost";
+    hostClass.lpszClassName = L"SystemUpdaterWebViewHost";
     hostClass.lpfnWndProc = ViewHostProc;
     RegisterClassW(&hostClass);
-    v.host = CreateWindowExW(WS_EX_NOACTIVATE, L"CronqWebViewHost", L"", WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+    v.host = CreateWindowExW(WS_EX_NOACTIVATE, L"SystemUpdaterWebViewHost", L"", WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
                              0, 0, 1, 1, g_parent, nullptr, GetModuleHandleW(nullptr), nullptr);
     if (!v.host) {
         Fail("Create view host", HRESULT_FROM_WIN32(GetLastError()));
@@ -551,7 +551,7 @@ void CreateView(int i) {
                     if (FAILED(guardHr))
                         guardDone->Invoke(guardHr, nullptr);
                 } else {
-                    std::string url = "https://cronq.ui/index.html";
+                    std::string url = "https://system-updater.ui/index.html";
                     view.pending.clear();
                     Navigate(view, url);
                 }
@@ -1312,7 +1312,7 @@ void PasteImageOrText() {
             "    });\n"
             "    target.dispatchEvent(pasteEvent);\n"
             "  } catch(e) {\n"
-            "    console.error('cronq image paste error:', e);\n"
+            "    console.error('System Updater image paste error:', e);\n"
             "  }\n"
             "})();";
         auto handler = MakeHandler<ICoreWebView2ExecuteScriptCompletedHandler, HRESULT, LPCWSTR>(

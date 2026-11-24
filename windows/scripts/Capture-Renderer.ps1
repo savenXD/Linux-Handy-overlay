@@ -12,7 +12,7 @@ param(
     [Parameter(Mandatory=$true,ParameterSetName='Capture')]
     [ValidateNotNullOrEmpty()][string]$TargetId,
     [Parameter(Mandatory=$true,ParameterSetName='List')][switch]$ListTargets,
-    [string]$OutputDirectory = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'cronq/renderer-probe'),
+    [string]$OutputDirectory = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'system-updater/renderer-probe'),
     [ValidateRange(1,30)][int]$TimeoutSeconds = 10
 )
 $ErrorActionPreference = 'Stop'

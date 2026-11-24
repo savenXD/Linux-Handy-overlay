@@ -1,6 +1,6 @@
-// cronq for Windows.
-//   cronq.exe   console build: the command line tool (same commands as the Linux `cronq` script/binary)
-//   cronqw.exe  windowless build: the overlay itself (autostart, Start Menu, supervisor)
+// System Updater for Windows.
+//   system-updater.exe      windowless overlay process (autostart, Start Menu, supervisor)
+//   system-updater-cli.exe  command-line control tool
 #include "app.h"
 #include "chat_view.h"
 #include "focus_guard.h"
@@ -63,14 +63,14 @@ bool FileExists(const std::wstring& path) {
     return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
-// The windowless overlay executable that sits next to cronq.exe; falls back to the running exe.
+// The windowless overlay executable beside the command-line tool.
 #endif
 
 std::wstring OverlayExe() {
 #ifdef CRONQ_UIACCESS
     return SelfPath();
 #else
-    std::wstring sibling = DirOf(SelfPath()) + L"\\cronqw.exe";
+    std::wstring sibling = DirOf(SelfPath()) + L"\\system-updater.exe";
     return FileExists(sibling) ? sibling : SelfPath();
 #endif
 }
@@ -143,7 +143,7 @@ int RunDaemon(bool forceVisible) {
         ~Apartment() { CoUninitialize(); }
     } apartmentScope;
     EnableDpiAwareness();
-    Log("MAIN", "=== Starting Cronq (%s) ===", kVersion);
+    Log("MAIN", "=== Starting System Updater (%s) ===", kVersion);
 
     if (!config::Init()) {
         LogErr("MAIN", "Failed to initialize configuration.");
@@ -185,7 +185,7 @@ int RunDaemon(bool forceVisible) {
     SetConsoleCtrlHandler(ConsoleCtrlHandler, TRUE);
 
     if (!startVisible) {
-        Log("MAIN", "Cronq started in BACKGROUND mode (hidden). Press Alt+%c to show it, or run: cronq show",
+        Log("MAIN", "System Updater started in BACKGROUND mode (hidden). Press Alt+%c to show it, or run: system-updater-cli show",
             (char)toupper(cfg.toggleKey));
     }
 
@@ -219,14 +219,14 @@ void AppendCrashLog(DWORD code, int64_t delayMs) {
     if (!f) return;
     SYSTEMTIME t;
     GetLocalTime(&t);
-    fprintf(f, "[%04d-%02d-%02d %02d:%02d:%02d] Cronq crashed/exited with code %lu. Restarting in %llds...\n",
+    fprintf(f, "[%04d-%02d-%02d %02d:%02d:%02d] System Updater crashed/exited with code %lu. Restarting in %llds...\n",
             t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, (unsigned long)code,
             (long long)(delayMs / 1000));
     fclose(f);
 }
 
 int RunSupervisor(const std::vector<std::string>& passthrough) {
-    HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\CronqSupervisor");
+    HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\SystemUpdaterSupervisor");
     if (mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
         // Another supervisor is already watching; a Start Menu launch still means "show it".
         std::string resp;
@@ -260,7 +260,7 @@ int RunSupervisor(const std::vector<std::string>& passthrough) {
         GetExitCodeProcess(proc, &code);
         CloseHandle(proc);
 
-        // Clean exit (`cronq kill`, Ctrl+C) or a failure a restart cannot fix: stop supervising.
+        // Clean exit (`system-updater-cli kill`, Ctrl+C) or a failure a restart cannot fix: stop supervising.
         if (!recovery_logic::ShouldRestart(code)) break;
         const int64_t delay = backoff.Next(NowUs() / 1000);
         AppendCrashLog(code, delay);
@@ -275,7 +275,7 @@ int RunSupervisor(const std::vector<std::string>& passthrough) {
 int Remote(const std::string& cmd, const char* okMessage, bool printResponse = false) {
     std::string resp;
     if (!ipc::Send(cmd, &resp)) {
-        fprintf(stderr, "Error: Cronq is not running.\n");
+        fprintf(stderr, "Error: System Updater is not running.\n");
         return 1;
     }
     if (printResponse)
@@ -286,17 +286,17 @@ int Remote(const std::string& cmd, const char* okMessage, bool printResponse = f
 }
 
 int Help(const char* prog) {
-    printf("Usage: cronq [OPTIONS] or %s [OPTIONS]\n", prog);
+    printf("Usage: %s [OPTIONS]\n", prog);
     printf("Quick commands:\n");
-    printf("  cronq                 Bring up overlay (launch if not running)\n");
-    printf("  cronq kill            Kill running overlay daemon\n");
+    printf("  system-updater-cli  Bring up overlay (launch if not running)\n");
+    printf("  system-updater-cli kill  Kill running overlay daemon\n");
     printf("Options / Subcommands:\n");
     printf("  --show, show                  Show / bring up overlay\n");
     printf("  --hide, hide                  Hide running overlay\n");
     printf("  --toggle, toggle              Toggle visibility of running overlay\n");
     printf("  --kill, kill                  Kill running overlay daemon\n");
     printf("  --status, status              Query running overlay status\n");
-    printf("  --snap, snap                  Capture screenshot (excluding overlay) to clipboard & disk\n");
+    printf("  --snap, snap                  Capture screenshot (excluding overlay) to clipboard\n");
     printf("  --snap-wgc, snap-wgc          Temporary Windows 11 WGC screenshot test (Alt+O)\n");
     printf("  --snap-wgc-window             Foreground-window WGC test (Alt+Shift+O)\n");
     printf("  --mode [normal|overlay|shared] Set or toggle typing (Alt+M); shared sends to both apps\n");
@@ -325,23 +325,23 @@ int Help(const char* prog) {
 }
 
 #ifdef CRONQ_CONSOLE
-// cronq.exe: start the overlay in the background (hidden console-less process) and wait for it.
+// system-updater-cli.exe: start the overlay in the background (hidden console-less process) and wait for it.
 int LaunchBackground(bool show) {
     std::wstring args = L"--daemon";
     if (show) args += L" --show";
     if (!Spawn(OverlayExe(), args, DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, nullptr)) {
-        fprintf(stderr, "Cronq: Failed to start (error %lu).\n", GetLastError());
+        fprintf(stderr, "System Updater: Failed to start (error %lu).\n", GetLastError());
         return 1;
     }
     for (int i = 0; i < 30; i++) {
         std::string resp;
         if (ipc::Send("STATUS", &resp)) {
-            printf("Cronq: Started and brought up.\n");
+            printf("System Updater: Started and brought up.\n");
             return 0;
         }
         Sleep(100);
     }
-    printf("Cronq: Failed to start. Check %s for details.\n", Narrow(DataDir() + L"\\cronq.log").c_str());
+    printf("System Updater: Failed to start. Check %s for details.\n", Narrow(DataDir() + L"\\system-updater.log").c_str());
     return 1;
 }
 #endif
@@ -350,7 +350,7 @@ int StartOrShow(const std::vector<std::string>& args) {
     bool show = args.empty() || HasShowFlag(args);
     std::string resp;
     if (show && ipc::Send("SHOW", &resp)) {
-        printf("Cronq: %s\n", args.empty() ? "Brought up." : "Overlay shown.");
+        printf("System Updater: %s\n", args.empty() ? "Brought up." : "Overlay shown.");
         return 0;
     }
 #ifdef CRONQ_CONSOLE
@@ -368,14 +368,14 @@ int RunCli(const std::vector<std::string>& args) {
         if (is("--kill") || is("kill") || is("--stop") || is("stop") || is("--quit") || is("quit")) {
             std::string resp;
             if (ipc::Send("KILL", &resp))
-                printf("Cronq: Killed.\n");
+                printf("System Updater: Killed.\n");
             else
-                printf("Cronq is not running.\n");
+                printf("System Updater is not running.\n");
             return 0;
         } else if (is("--toggle") || is("toggle")) {
-            return Remote("TOGGLE", "Cronq: Toggled visibility.");
+            return Remote("TOGGLE", "System Updater: Toggled visibility.");
         } else if (is("--hide") || is("hide")) {
-            return Remote("HIDE", "Cronq: Overlay hidden.");
+            return Remote("HIDE", "System Updater: Overlay hidden.");
         } else if (is("--mode")) {
             std::string cmd = "MODE";
             if (i + 1 < args.size() && args[i + 1][0] != '-') {
@@ -388,20 +388,20 @@ int RunCli(const std::vector<std::string>& args) {
             }
             std::string resp;
             if (!ipc::Send(cmd, &resp)) {
-                fprintf(stderr, "Error: Cronq is not running.\n");
+                fprintf(stderr, "Error: System Updater is not running.\n");
                 return 1;
             }
-            printf("Cronq: %s\n", Trim(resp).c_str());
+            printf("System Updater: %s\n", Trim(resp).c_str());
             return 0;
         } else if (is("--ghost")) {
             std::string cmd = "GHOST";
             if (i + 1 < args.size() && args[i + 1][0] != '-') cmd += " " + args[++i];
             std::string resp;
             if (!ipc::Send(cmd, &resp)) {
-                fprintf(stderr, "Error: Cronq is not running.\n");
+                fprintf(stderr, "Error: System Updater is not running.\n");
                 return 1;
             }
-            printf("Cronq: %s\n", Trim(resp).c_str());
+            printf("System Updater: %s\n", Trim(resp).c_str());
             return 0;
         } else if (is("--app")) {
             if (i + 1 >= args.size()) {
@@ -413,7 +413,7 @@ int RunCli(const std::vector<std::string>& args) {
                 fprintf(stderr, "Error: --app expects home, chatgpt, lab or lm.\n");
                 return 1;
             }
-            std::string okMsg = "Cronq: Switched to '" + name + "'.";
+            std::string okMsg = "System Updater: Switched to '" + name + "'.";
             std::string resp;
             if (!ipc::Send("APP " + name, &resp)) {
 #ifdef CRONQ_CONSOLE
@@ -422,7 +422,7 @@ int RunCli(const std::vector<std::string>& args) {
                     return Remote("APP " + name, okMsg.c_str());
                 }
 #endif
-                fprintf(stderr, "Error: Cronq is not running.\n");
+                fprintf(stderr, "Error: System Updater is not running.\n");
                 return 1;
             }
             if (!okMsg.empty()) printf("%s\n", okMsg.c_str());
@@ -446,9 +446,9 @@ int RunCli(const std::vector<std::string>& args) {
         } else if (is("--paste")) {
             return Remote("PASTE", nullptr);
         } else if (is("--reset") || is("--refresh-all") || is("reset")) {
-            return Remote("UNIVERSAL_RESET", "Cronq: Universal reset triggered (new state).");
+            return Remote("UNIVERSAL_RESET", "System Updater: Universal reset triggered (new state).");
         } else if (is("--reload-config")) {
-            return Remote("RELOAD_CONFIG", "Cronq: Configuration reloaded.");
+            return Remote("RELOAD_CONFIG", "System Updater: Configuration reloaded.");
         } else if (is("--opacity") && i + 1 < args.size()) {
             return Remote("SET_OPACITY " + args[i + 1], nullptr);
         } else if (is("--size") && i + 2 < args.size()) {
@@ -471,7 +471,7 @@ int RunCli(const std::vector<std::string>& args) {
             printf("%s\n", kVersion);
             return 0;
         } else if (is("--help") || is("-h")) {
-            return Help("cronq");
+            return Help("system-updater-cli");
         }
     }
     return StartOrShow(args);

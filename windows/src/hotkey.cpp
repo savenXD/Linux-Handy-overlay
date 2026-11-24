@@ -181,11 +181,11 @@ const char* Describe(Id id) {
         case Id::Unlock:
             return "Alt+K+X -> Unlocked";
         case Id::KillPrompt:
-            return "Alt+Shift+K -> Kill confirmation";
+            return "Alt+Shift+K / Alt+Shift+S -> Kill confirmation";
         case Id::KillConfirm:
             return "Enter -> Kill confirmed";
         case Id::KillCancel:
-            return "Esc -> Kill cancelled";
+            return "Esc or S -> Kill cancelled";
         default:
             return "?";
     }
@@ -244,7 +244,7 @@ void CheckForeground() {
     InterlockedExchange(&g_repairPending,1);
 }
 
-// Shortcuts that only change the overlay's window. While it is hidden they are not Cronq's, so
+// Shortcuts that only change the overlay's window. While it is hidden they are not System Updater's, so
 // the key reaches the focused application (Alt+Left stays "Back" in browsers, and so on).
 bool IsLayoutHotkey(Id id) {
     switch (id) {
@@ -614,7 +614,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int code, WPARAM wp, LPARAM lp) {
 }
 
 // The low-level mouse hook runs for every mouse movement on the whole system (1000+ times a second
-// with gaming mice) and adds latency to the cursor when Cronq is busy. It is only needed to notice
+// with gaming mice) and adds latency to the cursor when System Updater is busy. It is only needed to notice
 // clicks on or away from the overlay, including while hidden typing is active.
 void SetMouseHook(bool wanted) {
     if (wanted && !g_mouseHook && !InterlockedCompareExchange(&g_stopping, 0, 0)) {
@@ -736,7 +736,7 @@ DWORD WINAPI RawThreadProc(LPVOID) {
     WNDCLASSW wc{};
     wc.lpfnWndProc = InputWindowProc;
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"CronqKeyboardHealth";
+    wc.lpszClassName = L"SystemUpdaterKeyboardHealth";
     RegisterClassW(&wc);
     g_inputWindow =
         CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
@@ -782,7 +782,7 @@ DWORD WINAPI HookThreadProc(LPVOID) {
     WNDCLASSW wc{};
     wc.lpfnWndProc = DefWindowProcW;
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"CronqKeyboardHook";
+    wc.lpszClassName = L"SystemUpdaterKeyboardHook";
     RegisterClassW(&wc);
     HWND diagnostic =
         CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);

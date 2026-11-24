@@ -38,6 +38,6 @@ add_custom_target(cronq_lm_runtime ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:llama-server>" "${CRONQ_RUNTIME_DIR}/lm-runtime/llama-server.exe"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${cronq_llama_SOURCE_DIR}/LICENSE" "${CRONQ_RUNTIME_DIR}/lm-runtime/LICENSE-llama.cpp"
     DEPENDS llama-server)
-add_dependencies(cronq cronq_lm_runtime)
-add_dependencies(cronqw cronq_lm_runtime)
+add_dependencies(system_updater_cli cronq_lm_runtime)
+add_dependencies(system_updater cronq_lm_runtime)
 include("${CMAKE_CURRENT_LIST_DIR}/StageVulkan.cmake")

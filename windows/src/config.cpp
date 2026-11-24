@@ -16,7 +16,7 @@ AppConfig g_cfg;
 std::wstring g_path;
 
 const char* const kDefaultIni =
-    "# Cronq Configuration\n"
+    "# System Updater Configuration\n"
     "\n"
     "[General]\n"
     "width = 360\n"

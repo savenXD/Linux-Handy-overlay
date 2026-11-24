@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Developer uninstallation script for Cronq (Windows).
+  Developer uninstallation script for System Updater (Windows).
   Mirrors Linux uninstall.sh.
 .PARAMETER Purge
   Deletes configuration, logins, and webview data in AppData.
@@ -14,12 +14,12 @@ $ErrorActionPreference = 'Stop'
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $ScriptDir 'process.ps1')
 
-$InstallDir = Join-Path $env:LOCALAPPDATA "Programs\Cronq"
-$Exe = Join-Path $InstallDir "cronq.exe"
+$InstallDir = Join-Path $env:LOCALAPPDATA "Programs\System Updater"
+$Exe = Join-Path $InstallDir "system-updater-cli.exe"
 
 # Stop running instance
 if (Test-Path $Exe) {
-    Write-Host "Stopping running Cronq instance..."
+    Write-Host "Stopping running System Updater instance..."
     try {
         & $Exe kill | Out-Null
     } catch {
@@ -27,11 +27,11 @@ if (Test-Path $Exe) {
     }
 }
 
-Wait-CronqExit -InstallDir $InstallDir
+Wait-SystemUpdaterExit -InstallDir $InstallDir
 
 # Remove Start Menu shortcut
 $StartMenuDir = [Environment]::GetFolderPath('Programs')
-$ShortcutPath = Join-Path $StartMenuDir "Cronq.lnk"
+$ShortcutPath = Join-Path $StartMenuDir "System Updater.lnk"
 if (Test-Path $ShortcutPath) {
     Remove-Item -Force $ShortcutPath
     Write-Host "Removed Start Menu shortcut."
@@ -39,8 +39,8 @@ if (Test-Path $ShortcutPath) {
 
 # Remove Autostart Run key
 $RunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-if (Get-ItemProperty -Path $RunKey -Name "Cronq" -ErrorAction SilentlyContinue) {
-    Remove-ItemProperty -Path $RunKey -Name "Cronq"
+if (Get-ItemProperty -Path $RunKey -Name "System Updater" -ErrorAction SilentlyContinue) {
+    Remove-ItemProperty -Path $RunKey -Name "System Updater"
     Write-Host "Removed autostart Run entry."
 }
 
@@ -63,8 +63,8 @@ if (Test-Path $InstallDir) {
 # Purge data if requested
 if ($Purge) {
     Write-Host "Purging settings, webview data and logs..."
-    $AppData = Join-Path $env:APPDATA "cronq"
-    $LocalAppData = Join-Path $env:LOCALAPPDATA "cronq"
+    $AppData = Join-Path $env:APPDATA "system-updater"
+    $LocalAppData = Join-Path $env:LOCALAPPDATA "system-updater"
 
     if (Test-Path $AppData) {
         Remove-Item -Recurse -Force $AppData
@@ -74,9 +74,9 @@ if ($Purge) {
         Remove-Item -Recurse -Force $LocalAppData
         Write-Host "Deleted $LocalAppData"
     }
-    Write-Host "Note: Screenshots in Pictures\cronq are preserved."
+    Write-Host "Note: Screenshots in Pictures\system-updater are preserved."
 } else {
     Write-Host "Settings and login state retained in AppData. Pass -Purge to remove them."
 }
 
-Write-Host "Cronq uninstalled successfully."
+Write-Host "System Updater uninstalled successfully."

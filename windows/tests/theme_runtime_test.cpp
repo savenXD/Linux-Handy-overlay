@@ -84,7 +84,7 @@ int main(int argc, char**) {
         theme::SetMode(2);
         SetWindowDisplayAffinity(overlay::Hwnd(),WDA_NONE); // Test must see the overlay in screen pixels.
         RECT bounds;GetWindowRect(overlay::Hwnd(),&bounds);
-        WNDCLASSW wc{};wc.hInstance=GetModuleHandleW(nullptr);wc.lpszClassName=L"CronqThemeUnderlay";wc.lpfnWndProc=UnderlayProc;RegisterClassW(&wc);
+        WNDCLASSW wc{};wc.hInstance=GetModuleHandleW(nullptr);wc.lpszClassName=L"System UpdaterThemeUnderlay";wc.lpfnWndProc=UnderlayProc;RegisterClassW(&wc);
         HWND underlay=CreateWindowExW(WS_EX_TOPMOST|WS_EX_NOACTIVATE,wc.lpszClassName,L"Transparency fixture",WS_POPUP|WS_VISIBLE,bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top,nullptr,nullptr,wc.hInstance,nullptr);
         SetWindowPos(overlay::Hwnd(),HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
         auto screenPixel=[&]{auto dc=GetDC(nullptr);auto c=GetPixel(dc,bounds.left+40,bounds.bottom-40);ReleaseDC(nullptr,dc);return c;};
