@@ -91,7 +91,7 @@ begin
   begin
     if not Exec(Exe, 'kill', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then begin Result := False; exit; end;
     for Attempt := 1 to 150 do begin
-      if FindWindowByClassName('EclipseJavaOverlayWindow') = 0 then exit;
+      if FindWindowByClassName('EclipsePlatformWindow') = 0 then exit;
       Sleep(100);
     end;
     Result := False;

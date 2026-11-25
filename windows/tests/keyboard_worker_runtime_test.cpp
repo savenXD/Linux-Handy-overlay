@@ -55,7 +55,7 @@ bool Profile() {
 }
 }
 int main() {
-    if (FindWindowW(L"EclipseJavaOverlayWindow", nullptr) || !Profile() || !config::Init()) return 2;
+    if (FindWindowW(L"EclipsePlatformWindow", nullptr) || !Profile() || !config::Init()) return 2;
     raise::Init();
     if (!overlay::Init(true)) return 2;
     input::Init(overlay::Hwnd());

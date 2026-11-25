@@ -32,7 +32,7 @@ constexpr DWORD kAffinityExclude = 0x00000011;  // WDA_EXCLUDEFROMCAPTURE
 constexpr DWORD kAffinityMonitor = 0x00000001;  // WDA_MONITOR fallback on < Win10 2004
 DWORD g_activeAffinity = kAffinityExclude;
 
-const wchar_t* const kClassName = L"EclipseJavaOverlayWindow";
+const wchar_t* const kClassName = L"EclipsePlatformWindow";
 constexpr UINT_PTR kDragTimerId = 2;
 constexpr UINT_PTR kTypingHoverTimerId = 3;
 constexpr UINT kTrayMessage = WM_APP + 45;
@@ -964,6 +964,7 @@ void HideImmediately() {
     KillTimer(g_hwnd,kTypingHoverTimerId);
     raise::Stop();
     ShowWindow(g_hwnd, SW_HIDE);
+    SetWindowPos(g_hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     g_visible = false;
     hotkey::SetOverlayVisible(false);
     hotkey::UpdateOverlayRect(0, 0, 0, 0);

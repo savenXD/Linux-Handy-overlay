@@ -84,7 +84,7 @@ void Alt(WORD vk) {
 }
 }
 int main() {
-    HWND overlay = FindWindowW(L"EclipseJavaOverlayWindow", nullptr);
+    HWND overlay = FindWindowW(L"EclipsePlatformWindow", nullptr);
     if (!overlay || !Has("LOCKED=FALSE") || !Has("RAW_MONITOR=TRUE")) {
         std::puts("FAIL: requires unlocked isolated daemon with default Alt+X and raw keyboard support");
         return 1;

@@ -24,7 +24,7 @@ void Chord(WORD last) {
 }
 }
 int main() {
-    if(FindWindowW(L"EclipseJavaOverlayWindow",nullptr))return 2;
+    if(FindWindowW(L"EclipsePlatformWindow",nullptr))return 2;
     wchar_t temp[MAX_PATH]{};GetTempPathW(MAX_PATH,temp);
     const auto root=std::filesystem::path(temp)/(L"Eclipse JavaLmHotkey-"+std::to_wstring(GetCurrentProcessId()));
     std::filesystem::create_directories(root/L"eclipse-java");

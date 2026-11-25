@@ -31,7 +31,7 @@ void Pump() {
 }
 }
 int main() {
-    if (FindWindowW(L"EclipseJavaOverlayWindow", nullptr) || !ipc::StartServer()) return 2;
+    if (FindWindowW(L"EclipsePlatformWindow", nullptr) || !ipc::StartServer()) return 2;
     WNDCLASSW wc{};
     wc.lpfnWndProc = WindowProc;
     wc.hInstance = GetModuleHandleW(nullptr);

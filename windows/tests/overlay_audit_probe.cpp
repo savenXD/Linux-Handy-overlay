@@ -29,7 +29,7 @@ struct Child {
         GetWindowThreadProcessId(w, &owner);
         wchar_t cls[128]{};
         GetClassNameW(w, cls, 128);
-        if (owner == child.pid && std::wstring(cls) == L"EclipseJavaOverlayWindow") child.window = w;
+        if (owner == child.pid && std::wstring(cls) == L"EclipsePlatformWindow") child.window = w;
         return TRUE;
     }
     bool Start(const std::wstring& executable) {
@@ -98,7 +98,7 @@ bool PrepareProfile() {
 }
 
 int main(int argc, char** argv) {
-    if (argc != 2 || FindWindowW(L"EclipseJavaOverlayWindow", nullptr)) {
+    if (argc != 2 || FindWindowW(L"EclipsePlatformWindow", nullptr)) {
         std::puts("Refusing: specify the daemon EXE and close any pre-existing test daemon first.");
         return 2;
     }

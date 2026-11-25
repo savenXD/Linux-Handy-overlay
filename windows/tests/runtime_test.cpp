@@ -46,7 +46,7 @@ void Key(WORD vk, bool down) {
 }
 }  // namespace
 int main(int argc, char** argv) {
-    HWND overlay = FindWindowW(L"EclipseJavaOverlayWindow", nullptr);
+    HWND overlay = FindWindowW(L"EclipsePlatformWindow", nullptr);
     if (!overlay) {
         std::puts("FAIL: daemon not running");
         return 1;
