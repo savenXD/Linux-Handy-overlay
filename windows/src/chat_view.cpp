@@ -455,10 +455,10 @@ void CreateView(int i) {
     // leaving the full-window black UI surface above the remote page.
     WNDCLASSW hostClass{};
     hostClass.hInstance = GetModuleHandleW(nullptr);
-    hostClass.lpszClassName = L"EclipseJavaWebViewHost";
+    hostClass.lpszClassName = L"EclipsePlatformView";
     hostClass.lpfnWndProc = ViewHostProc;
     RegisterClassW(&hostClass);
-    v.host = CreateWindowExW(WS_EX_NOACTIVATE, L"EclipseJavaWebViewHost", L"", WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+    v.host = CreateWindowExW(WS_EX_NOACTIVATE, L"EclipsePlatformView", L"", WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
                              0, 0, 1, 1, g_parent, nullptr, GetModuleHandleW(nullptr), nullptr);
     if (!v.host) {
         Fail("Create view host", HRESULT_FROM_WIN32(GetLastError()));

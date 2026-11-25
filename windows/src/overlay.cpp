@@ -835,7 +835,7 @@ bool Init(bool startVisible) {
     // TOPMOST: above normal windows. TOOLWINDOW: no taskbar button / Alt+Tab entry.
     // NOACTIVATE: never becomes the foreground window. LAYERED: opacity + click-through.
     DWORD ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED;
-    g_hwnd = CreateWindowExW(ex, kClassName, L"Eclipse Java", WS_POPUP, g_x, g_y, g_w, g_h, nullptr, nullptr, g_inst,
+    g_hwnd = CreateWindowExW(ex, kClassName, L"", WS_POPUP, g_x, g_y, g_w, g_h, nullptr, nullptr, g_inst,
                              nullptr);
     if (!g_hwnd) {
         LogErr("WINDOW", "CreateWindowEx failed (%lu).", GetLastError());
