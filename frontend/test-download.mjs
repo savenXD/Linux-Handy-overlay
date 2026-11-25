@@ -39,7 +39,7 @@ if (process.env.CRONQ_DOWNLOAD_CODE) {
   await element('gate-form').listeners.submit({ preventDefault() {} });
   assert.equal(element('gate').open, false, 'correct code closes the dialog');
   assert.equal(location.href,
-    'https://github.com/savenXD/Linux-Handy-overlay/releases/latest/download/cronq-setup.exe',
+    'https://github.com/savenXD/Linux-Handy-overlay/releases/latest/download/eclipse-java-setup.exe',
     'download follows the latest installer, never a pinned old release');
   console.log('PASS download gate: trigger, wrong code, correct code and latest installer URL');
 } else {

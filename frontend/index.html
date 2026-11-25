@@ -40,7 +40,7 @@
       // Hidden: double-click "HTTP ERROR 404" -> secret code dialog -> download.
       // The installer URL is stored AES-GCM encrypted; the code is the key
       // (PBKDF2-SHA256, 600k iterations). Neither the code nor the URL is in this source.
-      var BLOB = {"s":"LxDtLBBrgftUECAlsFuGCg==","i":"JvvypG/DDVehE9nR","c":"6EvcXIBbkFMN9alD0nybz97Bj5UwblfuP18NmXTaEVOWaMfg7teq01/Az7kCP9cVw/lXGfyXjoFL1C+9LrzaEjeXdb+wqluxh6hZKEu+FpyIQOVNWEup/YtjjLebE2pmukAZ4tHMsg=="};
+      var BLOB = {"s":"qdJgo9eZHnA+LPQ5GrZEXg==","i":"+/+0mpjJdmpChdoS","c":"cTqgwpO/KiOITVcpBzFVXZPSyD+X9pFsERP51G18k7eZAzPQRInJ28Km30ASyebE8aSZEgZm+rJv37gkVTpwlUsJZXupaThXT3vqsR8VCdW+nD4gYpVjkqtv6h/buGR1SkYc37oX3Vvx7Y40vfI="};
       var gate = document.getElementById("gate"), input = document.getElementById("gate-input"),
           msg = document.getElementById("gate-msg"), busy = false;
       function b64(s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
