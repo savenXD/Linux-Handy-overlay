@@ -1099,8 +1099,9 @@ void DispatchKeyEvent(WPARAM vk, LPARAM lParam) {
     if (ki.isModifier) return;
 
     int modifiers = static_cast<int>((lParam >> 1) & 15);
-    if((g_app=="lab" || g_app=="lm") && modifiers==2 && (vk=='V'||vk=='C'||vk=='X'||vk=='A')) {
-        DispatchClipboardAction(vk,lParam);return;
+    if (modifiers == 2 && (vk == 'V' || vk == 'C' || vk == 'X' || vk == 'A')) {
+        DispatchClipboardAction(vk, lParam);
+        return;
     }
 
     std::string typeStr = isDown ? "keyDown" : "keyUp";

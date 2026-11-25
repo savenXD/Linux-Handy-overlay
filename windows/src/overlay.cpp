@@ -1132,16 +1132,8 @@ void ShowToast(const std::string& msg) {
 }
 
 static void SwitchAppNow(const std::string& name) {
-    if(g_app=="lab" || g_app=="lm")input::ReleaseGrab();
     if (EqNoCase(name, "chatgpt")) {
         g_app = "chatgpt";
-        SetCompactMode(false);
-    } else if (EqNoCase(name,"hardware")) {
-        g_app = "hardware";
-        SetCompactMode(false);
-    } else if (EqNoCase(name,"lab") || EqNoCase(name,"lm")) {
-        input::ReleaseGrab();
-        g_app=EqNoCase(name,"lm") ? "lm" : "lab";
         SetCompactMode(false);
     } else {
         g_app = "home";

@@ -374,7 +374,8 @@ bool ProcessKey(const KBDLLHOOKSTRUCT *kb, bool down, bool raw, keyboard_stream:
         InterlockedXor(&g_numLock, 1);
     const unsigned mods = Modifiers(g_physicalDown);
     const bool godChord = mods == 3 && !g_physicalDown[VK_RMENU]; // Ctrl+Left Alt, never AltGr.
-    Id id = godChord && vk == 'C'   ? Id::GodCopy
+    const bool superCopy = mods == 10 && vk == 'C';              // Ctrl+Shift+C: Super Copy without stealing focus
+    Id id = (godChord && vk == 'C') || superCopy ? Id::GodCopy
             : godChord && vk == 'V' ? Id::GodPaste
             : vk == 'O'             ? (mods == 9 ? Id::SnapWgcWindow : Id::SnapWgc)
             : vk == 'C'             ? Id::Camouflage
@@ -390,7 +391,7 @@ bool ProcessKey(const KBDLLHOOKSTRUCT *kb, bool down, bool raw, keyboard_stream:
     if (id == Id::SnapWgcWindow)
         context.hotkey = mods == 9; // Alt+Shift only; never Ctrl/Win
     if (id == Id::GodCopy || id == Id::GodPaste)
-        context.hotkey = godChord;
+        context.hotkey = godChord || superCopy;
     const bool locked = InterlockedCompareExchange(&g_locked, 0, 0) != 0;
     const bool modelEnabled = !locked && !InterlockedCompareExchange(&g_killPending, 0, 0);
     const bool modelOwns = lm_hotkey_logic::Owns(vk, mods, g_physicalDown['A'], modelEnabled);
@@ -594,7 +595,8 @@ LRESULT CALLBACK LowLevelKeyboardProc(int code, WPARAM wp, LPARAM lp) {
     }
     const auto mods = Modifiers(merged);
     const bool godChord = mods == 3 && !merged[VK_RMENU];
-    Id id = godChord && vk == 'C'   ? Id::GodCopy
+    const bool superCopy = mods == 10 && vk == 'C';
+    Id id = (godChord && vk == 'C') || superCopy ? Id::GodCopy
             : godChord && vk == 'V' ? Id::GodPaste
             : vk == 'O'               ? (mods == 9 ? Id::SnapWgcWindow : Id::SnapWgc)
             : vk == 'C'               ? Id::Camouflage
@@ -607,7 +609,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int code, WPARAM wp, LPARAM lp) {
         id = Id::None;
     input_logic::Context context;
     context.hotkey =
-        id != Id::None && (id == Id::GodCopy || id == Id::GodPaste ? godChord :
+        id != Id::None && (id == Id::GodCopy || id == Id::GodPaste ? (godChord || superCopy) :
                           mods == (id == Id::SnapWgcWindow ? 9u : 1u));
     lock_logic::State lock;
     lock.locked = IsLocked();

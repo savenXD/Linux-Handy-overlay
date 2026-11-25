@@ -32,8 +32,8 @@ bool Target() {
     if (!thread || g_pid == GetCurrentProcessId()) return false;
     GUITHREADINFO info{};
     info.cbSize = sizeof(info);
-    if (!GetGUIThreadInfo(thread, &info) || !info.hwndFocus) return false;
-    g_focus = info.hwndFocus;
+    if (!GetGUIThreadInfo(thread, &info)) return false;
+    g_focus = info.hwndFocus ? info.hwndFocus : g_target;
     return true;
 }
 bool TargetUnchanged() {

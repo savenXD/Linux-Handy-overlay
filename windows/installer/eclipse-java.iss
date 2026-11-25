@@ -34,7 +34,6 @@ Source: "..\dist\eclipse-java-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\eclipse-java.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\WebView2Loader.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\ui\*"; DestDir: "{app}\ui"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\dist\lm-runtime\*"; DestDir: "{app}\lm-runtime"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{userprograms}\Eclipse Java"; Filename: "{app}\eclipse-java.exe"; Parameters: "--supervise --show"; WorkingDir: "{app}"

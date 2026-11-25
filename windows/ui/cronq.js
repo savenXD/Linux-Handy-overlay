@@ -38,11 +38,9 @@
       }
 
     }
-    for (const app of ['home','chatgpt','lab','lm','hardware']) $(app).hidden = app !== state.app;
+    for (const app of ['home','chatgpt']) { const el = $(app); if (el) el.hidden = app !== state.app; }
     window.dispatchEvent(new CustomEvent('cronq-app-state', {detail:state}));
-    if(state.app==='lab'&&!$('lab-frame').getAttribute('src'))$('lab-frame').src='lab.html';
-    labMessage({type:'theme',light:!!state.palette?.light});
-    $('mode').disabled=state.app==='lab';
+    $('mode').disabled = false;
     $('mode').className = `nav-pill ${state.mode === 'overlay' ? (state.mirror ? 'pill-mirror' : state.shared ? 'pill-shared' : 'pill-overlay') : 'pill-normal'}`;
     $('mode').setAttribute('aria-label', state.mode === 'overlay' ?
       (state.mirror ? 'Typing: main window + overlay mirror (Alt+M to return)' :
@@ -73,29 +71,6 @@
     b.setAttribute('aria-label', b.textContent.trim());
     b.addEventListener('click', () => post('nav', {app: b.dataset.app}));
   }
-  const labMessage = message => {
-    const frame=$('lab-frame');
-    if(frame.contentWindow)frame.contentWindow.postMessage({scope:'cronq-lab',...message},location.protocol==='file:'||location.origin==='null'?'*':location.origin);
-  };
-  window.addEventListener('message',event=>{
-    if(event.source!==$('lab-frame').contentWindow || (location.protocol==='file:'?event.origin!=='null':event.origin!==location.origin))return;
-    const m=event.data;
-    if(!m||m.scope!=='cronq-lab')return;
-    if(m.type==='copy'&&state.app==='lab'&&typeof m.text==='string'&&m.text.length<=1048576)
-      post('copy',{text:m.text,requestId:m.requestId});
-    else if(m.type==='paste'&&state.app==='lab')post('lab-paste',{requestId:m.requestId});
-    else if(m.type==='search-typing'&&state.app==='lab')post('lab-search-typing',{active:m.active===true});
-    else if(m.type==='home'&&state.app==='lab')post('nav',{app:'home'});
-    else if(m.type==='ready')labMessage({type:'theme',light:!!state.palette?.light});
-  });
-  $('hardware-entry').addEventListener('dblclick', e => {
-    if (e.button === 0 && state.app === 'home') post('nav', {app:'hardware'});
-  });
-  $('hardware-entry').addEventListener('click', e => {
-    if (e.detail === 0 && state.app === 'home') post('nav', {app:'hardware'});
-  });
-  $('lab-entry').addEventListener('dblclick',e=>{if(e.button===0&&state.app==='home'){e.preventDefault();post('nav',{app:'lab'});}});
-  $('lm-entry').addEventListener('dblclick',e=>{if(e.button===0&&state.app==='home'){e.preventDefault();post('nav',{app:'lm'});}});
   $('recovery').addEventListener('dblclick', e => {
     if (e.button === 0 && state.app === 'home') {
       e.preventDefault(); post('nav', {app:'chatgpt'});
