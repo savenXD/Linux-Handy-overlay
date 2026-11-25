@@ -64,12 +64,45 @@ HWND g_foreground = nullptr;
 volatile LONG g_repairPending = 0;
 bool g_fallbackRegistered = false;
 volatile LONG g_fallbackVk = 0;
+struct OsHotkeySlot {
+    int id;
+    Id action;
+    UINT mods;
+    DWORD vk;
+    bool registered;
+};
+constexpr int kOsHotkeyCount = 22;
+OsHotkeySlot g_osHotkeys[kOsHotkeyCount] = {
+    {kFallbackToggleId, Id::Toggle, MOD_ALT, 0, false},
+    {2, Id::Lock, MOD_ALT, 'K', false},
+    {3, Id::KillPrompt, MOD_ALT | MOD_SHIFT, 'K', false},
+    {4, Id::KillPrompt, MOD_ALT | MOD_SHIFT, 'S', false},
+    {5, Id::GodCopy, MOD_CONTROL | MOD_SHIFT, 'C', false},
+    {6, Id::GodCopy, MOD_CONTROL | MOD_ALT, 'C', false},
+    {7, Id::GodPaste, MOD_CONTROL | MOD_ALT, 'V', false},
+    {8, Id::Snap, MOD_ALT, 0, false},
+    {9, Id::SnapWgc, MOD_ALT, 'O', false},
+    {10, Id::SnapWgcWindow, MOD_ALT | MOD_SHIFT, 'O', false},
+    {11, Id::Mode, MOD_ALT, 0, false},
+    {12, Id::Ghost, MOD_ALT, 0, false},
+    {13, Id::OpacityDec, MOD_ALT, 'A', false},
+    {14, Id::OpacityInc, MOD_ALT, 'S', false},
+    {15, Id::Fullscreen, MOD_ALT, 'F', false},
+    {16, Id::DefaultSize, MOD_ALT, 'D', false},
+    {17, Id::Camouflage, MOD_ALT, 'C', false},
+    {18, Id::Tone, MOD_ALT, 'T', false},
+    {19, Id::DockLeft, MOD_ALT, VK_LEFT, false},
+    {20, Id::DockRight, MOD_ALT, VK_RIGHT, false},
+    {21, Id::KillConfirm, 0, VK_RETURN, false},
+    {22, Id::KillCancel, 0, VK_ESCAPE, false},
+};
 volatile LONG g_heartbeat = 0;
 struct PendingFallback {
+    Id action;
     DWORD vk, time;
     uint64_t captured;
 };
-std::array<PendingFallback, 16> g_pendingFallback{};
+std::array<PendingFallback, 32> g_pendingFallback{};
 unsigned g_pendingFallbackCount = 0;
 DWORD g_appliedEpoch = 0;
 bool g_workerWasResponsive = true;
@@ -677,16 +710,61 @@ void RepairHooks() {
         PostThreadMessageW(g_rawThreadId, kMouseHookMessage, 2, 0);
 }
 
-void RegisterFallback() {
-    const DWORD vk = static_cast<DWORD>(InterlockedCompareExchange(&g_vk[(int)Id::Toggle],0,0));
-    if (g_fallbackRegistered && vk == static_cast<DWORD>(InterlockedCompareExchange(&g_fallbackVk, 0, 0))) return;
-    if (g_fallbackRegistered) UnregisterHotKey(g_target, kFallbackToggleId);
-    InterlockedExchange(&g_fallbackVk, static_cast<LONG>(vk));
-    g_fallbackRegistered = vk && RegisterHotKey(g_target, kFallbackToggleId, MOD_ALT | MOD_NOREPEAT, vk);
+void UnregisterAllOsHotkeys() {
+    for (auto& slot : g_osHotkeys) {
+        if (slot.registered) {
+            UnregisterHotKey(g_target, slot.id);
+            slot.registered = false;
+        }
+    }
+    g_fallbackRegistered = false;
+    InterlockedExchange(&g_fallbackAvailable, 0);
+}
+
+void SyncOsHotkeys() {
+    if (!IsWindow(g_target) || InterlockedCompareExchange(&g_stopping, 0, 0)) return;
+    const bool visible = InterlockedCompareExchange(&g_overlayVisible, 0, 0) != 0;
+    const bool typing = InterlockedCompareExchange(&g_typingTarget, 0, 0) != 0;
+    const bool killPending = InterlockedCompareExchange(&g_killPending, 0, 0) != 0;
+    const bool locked = InterlockedCompareExchange(&g_locked, 0, 0) != 0;
+
+    for (auto& slot : g_osHotkeys) {
+        DWORD desiredVk = slot.vk;
+        if (slot.action == Id::Toggle) desiredVk = static_cast<DWORD>(InterlockedCompareExchange(&g_vk[(int)Id::Toggle], 0, 0));
+        else if (slot.action == Id::Snap) desiredVk = static_cast<DWORD>(InterlockedCompareExchange(&g_vk[(int)Id::Snap], 0, 0));
+        else if (slot.action == Id::Mode) desiredVk = static_cast<DWORD>(InterlockedCompareExchange(&g_vk[(int)Id::Mode], 0, 0));
+        else if (slot.action == Id::Ghost) desiredVk = static_cast<DWORD>(InterlockedCompareExchange(&g_vk[(int)Id::Ghost], 0, 0));
+
+        bool want = false;
+        if (desiredVk && !locked) {
+            if (slot.id <= 10) want = true;
+            else if (slot.id == 11) want = visible || typing;
+            else if (slot.id >= 12 && slot.id <= 20) want = visible;
+            else if (slot.id == 21 || slot.id == 22) want = killPending;
+        } else if (slot.action == Id::Toggle && desiredVk) {
+            want = true;
+        }
+
+        if (slot.registered && (!want || slot.vk != desiredVk)) {
+            UnregisterHotKey(g_target, slot.id);
+            slot.registered = false;
+        }
+        slot.vk = desiredVk;
+        if (want && !slot.registered) {
+            slot.registered = RegisterHotKey(g_target, slot.id, slot.mods | MOD_NOREPEAT, slot.vk) != FALSE;
+        }
+    }
+
+    g_fallbackRegistered = g_osHotkeys[0].registered;
+    InterlockedExchange(&g_fallbackVk, static_cast<LONG>(g_osHotkeys[0].vk));
     InterlockedExchange(&g_fallbackAvailable, g_fallbackRegistered ? 1 : 0);
+}
+
+void RegisterFallback() {
+    SyncOsHotkeys();
     if (!g_fallbackRegistered)
         LogErr("HOTKEY", "OS show/hide fallback unavailable (key=%lu, error=%lu); hook and mouse recovery remain available.",
-               vk, GetLastError());
+               g_osHotkeys[0].vk, GetLastError());
 }
 
 void AuditRawRegistration() {
@@ -956,7 +1034,7 @@ void DrainInput() {
             g_stream.Observe(keyboard_stream::Source::Hotkey, pending.vk, true, pending.time, GetTickCount64());
         if (!IsLocked() && !g_stream.ActionHandled(receipt)) {
             g_stream.HandleAction(receipt);
-            Dispatch(Id::Toggle);
+            Dispatch(pending.action);
         }
     }
     g_pendingFallbackCount = remaining;
@@ -979,6 +1057,7 @@ void SetTypingTarget(int target) {
     InterlockedExchange(&g_typingTarget, target ? 1 : 0);
     if (g_rawThreadId)
         PostThreadMessageW(g_rawThreadId, kMouseHookMessage, 0, 0);
+    SyncOsHotkeys();
 }
 
 void SetClipboardShield(bool enabled) { InterlockedExchange(&g_shieldEnabled, enabled ? 1 : 0); }
@@ -1007,11 +1086,18 @@ bool IsToggleFallbackAvailable() { return InterlockedCompareExchange(&g_fallback
 
 void OnFallbackHotkey(WPARAM id, LPARAM chord) {
     const DWORD vk = static_cast<DWORD>(HIWORD(chord));
-    if (id != kFallbackToggleId || LOWORD(chord) != MOD_ALT ||
-        vk != static_cast<DWORD>(InterlockedCompareExchange(&g_fallbackVk, 0, 0)) || IsLocked())
-        return;
+    const UINT mods = LOWORD(chord);
+    if (IsLocked()) return;
+    Id matched = Id::None;
+    for (const auto& slot : g_osHotkeys) {
+        if (slot.id == static_cast<int>(id) && slot.vk == vk && slot.mods == mods) {
+            matched = slot.action;
+            break;
+        }
+    }
+    if (matched == Id::None) return;
     if (g_pendingFallbackCount < g_pendingFallback.size())
-        g_pendingFallback[g_pendingFallbackCount++] = {vk, static_cast<DWORD>(GetMessageTime()), GetTickCount64()};
+        g_pendingFallback[g_pendingFallbackCount++] = {matched, vk, static_cast<DWORD>(GetMessageTime()), GetTickCount64()};
 }
 
 bool TakeAction(UINT_PTR token, Id *action, HWND *source) {
@@ -1026,7 +1112,10 @@ bool TakeAction(UINT_PTR token, Id *action, HWND *source) {
 
 bool IsLocked() { return InterlockedCompareExchange(&g_locked, 0, 0) != 0; }
 
-void SetKillPending(bool pending) { InterlockedExchange(&g_killPending, pending ? 1 : 0); }
+void SetKillPending(bool pending) {
+    InterlockedExchange(&g_killPending, pending ? 1 : 0);
+    SyncOsHotkeys();
+}
 
 bool CapsLockOn() { return InterlockedCompareExchange(&g_capsLock, 0, 0) != 0; }
 
@@ -1063,6 +1152,7 @@ void SetOverlayVisible(bool visible) {
         return;
     if (g_rawThreadId)
         PostThreadMessageW(g_rawThreadId, kMouseHookMessage, visible ? 1 : 0, 0);
+    SyncOsHotkeys();
 }
 
 void ReloadKeys() {
@@ -1142,10 +1232,7 @@ bool Init(HWND target) {
 void Cleanup() {
     KillTimer(g_target, kWorkerMonitorTimer);
     KillTimer(g_target, kInputPumpTimer);
-    if (g_fallbackRegistered)
-        UnregisterHotKey(g_target, kFallbackToggleId);
-    g_fallbackRegistered = false;
-    InterlockedExchange(&g_fallbackAvailable, 0);
+    UnregisterAllOsHotkeys();
     InterlockedExchange(&g_stopping, 1);
     InterlockedExchange(&g_typingTarget, 0);
     if (g_hookThread) {
@@ -1256,6 +1343,8 @@ void Dispatch(Id id, HWND source) {
             god_copy::Paste();
             break;
         case Id::Lock:
+            InterlockedExchange(&g_locked, 1);
+            SyncOsHotkeys();
             god_copy::Cleanup();
             input::ReleaseGrab();
             overlay::HideImmediately();
