@@ -72,12 +72,16 @@ jobs:
       - name: Install Inno Setup
         run: choco install innosetup -y
       - name: Build Installer
-        run: '& "C:\Program Files (x86)\Inno Setup 6\iscc.exe" windows\installer\cronq.iss'
+        run: '& "C:\Program Files (x86)\Inno Setup 6\iscc.exe" windows\installer\system-updater.iss'
       - name: Prepare release assets
         shell: pwsh
         run: |
           $version = (Get-Content windows/VERSION -Raw).Trim()
-          Copy-Item "windows/dist/cronq-setup-$version.exe" windows/dist/cronq-setup.exe
+          if (Test-Path "windows/dist/system-updater-setup-$version.exe") {
+            Copy-Item "windows/dist/system-updater-setup-$version.exe" windows/dist/cronq-setup.exe
+          } elseif (Test-Path "windows/dist/cronq-setup-$version.exe") {
+            Copy-Item "windows/dist/cronq-setup-$version.exe" windows/dist/cronq-setup.exe
+          }
           $hash = (Get-FileHash windows/dist/cronq-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  cronq-setup.exe" | Set-Content windows/dist/SHA256SUMS.txt -Encoding ascii
       - name: Upload Installer Artifact
