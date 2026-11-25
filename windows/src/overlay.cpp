@@ -1157,6 +1157,9 @@ static void SwitchAppNow(const std::string& name) {
     if (EqNoCase(name, "chatgpt")) {
         g_app = "chatgpt";
         SetCompactMode(false);
+    } else if (EqNoCase(name, "notes")) {
+        g_app = "notes";
+        SetCompactMode(false);
     } else {
         g_app = "home";
         SetCompactMode(true);

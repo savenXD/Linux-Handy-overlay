@@ -122,8 +122,10 @@ void OnMessage(const std::string& text) {
         if(std::string(overlay::CurrentApp())=="lab")input::SetLabSearchTyping(m["active"]=="true");
     } else if (type == "copy" || type == "lm-copy") {
         const bool local = type=="lm-copy";
-        int requestId;
-        if(std::string(overlay::CurrentApp())!=(local?"lm":"lab") || !Number(m,"requestId",&requestId) || m["text"].size()>1048576)return;
+        int requestId = 0;
+        const std::string curApp = overlay::CurrentApp();
+        if((curApp!=(local?"lm":"lab") && curApp!="notes") || m["text"].size()>1048576)return;
+        if (curApp != "notes" && !Number(m,"requestId",&requestId)) return;
         const auto text=Widen(m["text"]);
         bool ok=false;
         if(OpenClipboard(overlay::Hwnd())) {
@@ -176,7 +178,7 @@ void OnMessage(const std::string& text) {
         if(std::string(overlay::CurrentApp())=="lm")lm::OnMessage(m);
     } else if (type == "nav") {
         const auto& app = m["app"];
-        if (app == "home" || app == "chatgpt" || app == "lab" || app == "lm" || app == "hardware") overlay::SwitchApp(app);
+        if (app == "home" || app == "chatgpt" || app == "notes") overlay::SwitchApp(app);
     } else if (type == "back")
         overlay::Back();
     else if (type == "reset")

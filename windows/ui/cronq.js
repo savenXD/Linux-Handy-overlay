@@ -38,7 +38,7 @@
       }
 
     }
-    for (const app of ['home','chatgpt']) { const el = $(app); if (el) el.hidden = app !== state.app; }
+    for (const app of ['home','chatgpt','notes']) { const el = $(app); if (el) el.hidden = app !== state.app; }
     window.dispatchEvent(new CustomEvent('cronq-app-state', {detail:state}));
     $('mode').disabled = false;
     $('mode').className = `nav-pill ${state.mode === 'overlay' ? (state.mirror ? 'pill-mirror' : state.shared ? 'pill-shared' : 'pill-overlay') : 'pill-normal'}`;
@@ -71,6 +71,11 @@
     b.setAttribute('aria-label', b.textContent.trim());
     b.addEventListener('click', () => post('nav', {app: b.dataset.app}));
   }
+  $('page-entry').addEventListener('dblclick', e => {
+    if (e.button === 0 && state.app === 'home') {
+      e.preventDefault(); post('nav', {app:'notes'});
+    }
+  });
   $('recovery').addEventListener('dblclick', e => {
     if (e.button === 0 && state.app === 'home') {
       e.preventDefault(); post('nav', {app:'chatgpt'});

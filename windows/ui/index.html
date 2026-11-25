@@ -1,16 +1,17 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Page unavailable</title><link rel="stylesheet" href="cronq.css"><script src="cronq.js" defer></script></head>
+<title>Page unavailable</title><link rel="stylesheet" href="cronq.css"><link rel="stylesheet" href="notes.css"><script src="cronq.js" defer></script><script src="notes.js" defer></script></head>
 <body><main class="phone-root">
 <div id="viewport">
 <section class="home-page page" id="home" aria-label="Page unavailable">
 <div class="error-content">
 <svg class="error-symbol" aria-hidden="true" width="32" height="36" viewBox="0 0 32 36" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 2H6a2 2 0 0 0-2 2v28a2 2 0 0 0 2 2h20a2 2 0 0 0 2-2V11L19 2Z"/><path d="M19 2v9h9M11 19h.01M21 19h.01M11 27c3-3 7-3 10 0"/></svg>
 <p class="error-code">HTTP ERROR 404</p>
-<h1>This page isn’t available</h1>
+<h1>This <button id="page-entry" class="recovery-word" aria-label="page">page</button> isn’t available</h1>
 <p class="error-description">The address may have changed.<br>Try <button id="recovery" class="recovery-word" aria-label="recovery">recovery</button> or reload the page.</p>
 </div></section>
+<section id="notes" class="page notes-page" aria-label="Units" hidden></section>
 <section id="chatgpt" class="page web-page" hidden><div class="content-slot"></div></section>
 <div class="popup-modal-layer" id="popup" hidden><div class="popup-modal-bar"><span class="popup-modal-title">Popup / Sign In</span><button class="popup-close-btn" id="popup-close" aria-label="Close popup"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div><div id="popup-slot" class="content-slot"></div></div>
 </div>
