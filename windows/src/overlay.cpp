@@ -29,6 +29,8 @@ namespace overlay {
 namespace {
 
 constexpr DWORD kAffinityExclude = 0x00000011;  // WDA_EXCLUDEFROMCAPTURE
+constexpr DWORD kAffinityMonitor = 0x00000001;  // WDA_MONITOR fallback on < Win10 2004
+DWORD g_activeAffinity = kAffinityExclude;
 
 const wchar_t* const kClassName = L"EclipseJavaOverlayWindow";
 constexpr UINT_PTR kDragTimerId = 2;
@@ -739,7 +741,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return app::OnAppMessage(msg, wp, lp);
         default:
             if (g_msgTaskbarCreated && msg == g_msgTaskbarCreated) {
-                AddRecoveryIcon();
                 Log("WINDOW", "Explorer/Taskbar recreated: re-asserting topmost.");
                 if (g_visible) {
                     SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -760,25 +761,39 @@ static bool g_captureHidden = false;
 static bool g_refusedForCapture = false;
 bool RefusedForCapture() { return g_refusedForCapture; }
 
-unsigned CaptureAffinity() { return g_captureHidden ? kAffinityExclude : 0u; }
+unsigned CaptureAffinity() { return g_captureHidden ? g_activeAffinity : 0u; }
 
 bool SetCaptureHidden(bool hidden) {
     if (!g_hwnd) return false;
-    if (!SetWindowDisplayAffinity(g_hwnd, hidden ? kAffinityExclude : 0u)) {
-        LogErr("WINDOW", "SetWindowDisplayAffinity failed (%lu); capture exclusion needs Windows 10 2004+.",
-               GetLastError());
-        return false;
+    if (!hidden) {
+        if (!SetWindowDisplayAffinity(g_hwnd, 0u)) {
+            LogErr("WINDOW", "SetWindowDisplayAffinity(0) failed (%lu).", GetLastError());
+            return false;
+        }
+        g_captureHidden = false;
+        return true;
     }
-    g_captureHidden = hidden;
-    return true;
+    if (SetWindowDisplayAffinity(g_hwnd, kAffinityExclude)) {
+        g_activeAffinity = kAffinityExclude;
+        g_captureHidden = true;
+        return true;
+    }
+    if (SetWindowDisplayAffinity(g_hwnd, kAffinityMonitor)) {
+        g_activeAffinity = kAffinityMonitor;
+        g_captureHidden = true;
+        Log("WINDOW", "WDA_EXCLUDEFROMCAPTURE unavailable; using WDA_MONITOR capture protection.");
+        return true;
+    }
+    LogErr("WINDOW", "SetWindowDisplayAffinity failed (%lu); capture exclusion unavailable.", GetLastError());
+    return false;
 }
 
 namespace {
 
 BOOL CALLBACK ProtectEnumProc(HWND hwnd, LPARAM) {
     DWORD cur = 0;
-    if (GetWindowDisplayAffinity(hwnd, &cur) && cur != kAffinityExclude &&
-        !SetWindowDisplayAffinity(hwnd, kAffinityExclude))
+    if (GetWindowDisplayAffinity(hwnd, &cur) && cur != g_activeAffinity &&
+        !SetWindowDisplayAffinity(hwnd, g_activeAffinity))
         LogErr("WINDOW", "Could not exclude window 0x%p from capture (%lu)", static_cast<void*>(hwnd), GetLastError());
     return TRUE;
 }
@@ -845,7 +860,7 @@ bool Init(bool startVisible) {
         (unsigned long long)(UINT_PTR)g_hwnd, g_w, g_h, g_x, g_y, g_dpi);
 
     g_msgTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
-    AddRecoveryIcon();
+    (void)&AddRecoveryIcon;
     WTSRegisterSessionNotification(g_hwnd, NOTIFY_FOR_THIS_SESSION);
 
     if (startVisible) Show();
@@ -967,6 +982,12 @@ bool IsVisible() { return g_visible; }
 
 void ReconcileNativeState() {
     if (!g_hwnd || !g_visible) return;
+    if (g_captureHidden) {
+        DWORD cur = 0;
+        if (!GetWindowDisplayAffinity(g_hwnd, &cur) || cur != g_activeAffinity)
+            SetWindowDisplayAffinity(g_hwnd, g_activeAffinity);
+        ProtectAllWindows();
+    }
     if (IsWindowVisible(g_hwnd) && !IsIconic(g_hwnd) && IsWindowEnabled(g_hwnd)) return;
     // A competing app can repeatedly change these flags. Bound recovery work
     // independently of the z-order fight budget and preserve intentional HIDE.
