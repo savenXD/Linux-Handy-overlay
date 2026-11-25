@@ -11,6 +11,7 @@ namespace input {
 namespace {
 
 bool g_labSearchTyping = false;
+bool g_mirrorMode = false;
 TypingTarget g_target = TypingTarget::None;
 GhostMode g_ghost = GhostMode::Off;
 GrabStatus g_grabStatus = GrabStatus::None;
@@ -18,6 +19,7 @@ GrabStatus g_grabStatus = GrabStatus::None;
 
 bool Init(HWND) {
     g_labSearchTyping=false;
+    g_mirrorMode = false;
     g_target = TypingTarget::None;
     g_ghost = GhostMode::Off;
     g_grabStatus = GrabStatus::None;
@@ -31,7 +33,13 @@ void Cleanup() {
 }
 
 void ToggleTypingTarget() {
-    SetTypingTarget(g_target == TypingTarget::Overlay ? TypingTarget::None : TypingTarget::Overlay);
+    if (g_target == TypingTarget::None) {
+        SetTypingTarget(TypingTarget::Overlay);
+    } else if (!g_mirrorMode) {
+        SetMirrorTypingTarget();
+    } else {
+        SetTypingTarget(TypingTarget::None);
+    }
 }
 
 TypingTarget GetTypingTarget() { return g_target; }
@@ -53,11 +61,13 @@ void SetTypingTarget(TypingTarget target) {
     input_delivery::Boundary();
     g_target = target;
     if (target == TypingTarget::Overlay) {
+        g_mirrorMode = false;
         hotkey::SetClipboardShield(config::Get().shieldClipboardKeys);
         chat_view::PrepareTypingTarget();
         hotkey::SetTypingTarget(1);
         g_grabStatus = hotkey::IsSharedTyping() ? GrabStatus::Shared : GrabStatus::Active;
     } else {
+        g_mirrorMode = false;
         hotkey::SetTypingTarget(0);
         hotkey::SetClipboardShield(false);
         g_grabStatus = GrabStatus::None;
@@ -98,11 +108,25 @@ void SetSharedTypingTarget() {
     SetTypingTarget(TypingTarget::Overlay);
     if (g_target == TypingTarget::Overlay) {
         hotkey::SetClipboardShield(false);
-        hotkey::SetTypingTarget(2);
+        hotkey::SetTypingTarget(g_mirrorMode ? 3 : 2);
         g_grabStatus = GrabStatus::Shared;
         overlay::QueueDraw();
     }
 }
+
+void SetMirrorTypingTarget() {
+    SetTypingTarget(TypingTarget::Overlay);
+    if (g_target == TypingTarget::Overlay) {
+        g_mirrorMode = true;
+        hotkey::SetClipboardShield(false);
+        hotkey::SetTypingTarget(3);
+        g_grabStatus = GrabStatus::Shared;
+        Log("INPUT", "Typing target: MIRROR (main window + overlay)");
+        overlay::QueueDraw();
+    }
+}
+
+bool IsMirrorMode() { return g_mirrorMode; }
 
 GhostMode GetGhostMode() { return g_ghost; }
 
@@ -127,7 +151,7 @@ void SetGhostMode(GhostMode ghost) {
 void ToggleGhostMode() { SetGhostMode(g_ghost == GhostMode::Off ? GhostMode::On : GhostMode::Off); }
 
 void OnMouseClick(bool inside) {
-    if (!inside) ReleaseGrab();
+    if (!inside && !g_mirrorMode) ReleaseGrab();
 }
 
 }  // namespace input

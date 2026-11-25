@@ -1,4 +1,4 @@
-// `system-updater-cli update`: manual update check. System Updater never contacts the network on its own; this runs only when
+// `eclipse-java-cli update`: manual update check. Eclipse Java never contacts the network on its own; this runs only when
 // the user types the command. Downloads are accepted only when their SHA-256 matches the release's
 // SHA256SUMS.txt.
 #pragma once

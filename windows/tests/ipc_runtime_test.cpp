@@ -31,11 +31,11 @@ void Pump() {
 }
 }
 int main() {
-    if (FindWindowW(L"SystemUpdaterOverlayWindow", nullptr) || !ipc::StartServer()) return 2;
+    if (FindWindowW(L"EclipseJavaOverlayWindow", nullptr) || !ipc::StartServer()) return 2;
     WNDCLASSW wc{};
     wc.lpfnWndProc = WindowProc;
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"System UpdaterOwnedIpcFixture";
+    wc.lpszClassName = L"Eclipse JavaOwnedIpcFixture";
     RegisterClassW(&wc);
     HWND window = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
     if (!window) { ipc::StopServer(); return 2; }

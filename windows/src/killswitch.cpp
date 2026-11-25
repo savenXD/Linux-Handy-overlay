@@ -13,7 +13,7 @@ namespace killswitch {
 
 namespace {
 
-constexpr wchar_t kClassName[] = L"SystemUpdaterKillPrompt";
+constexpr wchar_t kClassName[] = L"EclipseJavaKillPrompt";
 constexpr UINT_PTR kTimeoutTimer = 1;
 
 HWND g_prompt = nullptr;
@@ -64,11 +64,11 @@ LRESULT CALLBACK PromptProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SetBkMode(dc, TRANSPARENT);
             const int pad = Scale(22);
             RECT title = {pad, Scale(18), rc.right - pad, Scale(52)};
-            DrawLine(dc, L"Segoe UI", 20, FW_BOLD, RGB(255, 107, 117), L"Kill System Updater permanently?", title,
+            DrawLine(dc, L"Segoe UI", 20, FW_BOLD, RGB(255, 107, 117), L"Kill Eclipse Java permanently?", title,
                      DT_LEFT | DT_SINGLELINE);
             RECT body = {pad, Scale(60), rc.right - pad, Scale(140)};
             DrawLine(dc, L"Segoe UI", 14, FW_NORMAL, RGB(222, 226, 240),
-                     L"This stops System Updater and deletes it from this PC: the program, settings, logins, "
+                     L"This stops Eclipse Java and deletes it from this PC: the program, settings, logins, "
                      L"screenshots and startup entries. It cannot be undone.",
                      body, DT_LEFT | DT_WORDBREAK);
             RECT foot = {pad, Scale(146), rc.right - pad, Scale(180)};
@@ -120,7 +120,7 @@ void ShowPrompt() {
         }
         const int w = Scale(440), h = Scale(196);
         RECT area = {0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
-        g_prompt = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, kClassName, L"System Updater kill",
+        g_prompt = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, kClassName, L"Eclipse Java kill",
                                    WS_POPUP, (area.right - w) / 2, (area.bottom - h) / 2, w, h, nullptr, nullptr,
                                    inst, nullptr);
         if (!g_prompt) {

@@ -367,9 +367,9 @@ const char* Message(Status status) {
         case Status::Cancelled:
             return "Screenshot cancelled.";
         case Status::CaptureDenied:
-            return "Windows denied access to this capture method. See system-updater.log for details.";
+            return "Windows denied access to this capture method. See eclipse-java.log for details.";
         case Status::Unavailable:
-            return "Screen capture failed. See system-updater.log for capture diagnostics.";
+            return "Screen capture failed. See eclipse-java.log for capture diagnostics.";
         case Status::Ok:
             return "Screenshot captured.";
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs a soak test for System Updater under Wine to verify memory and handle stability.
+# Runs a soak test for Eclipse Java under Wine to verify memory and handle stability.
 # Usage:
 #   windows/scripts/wine-soak.sh              # Default full run (1800s / 30m)
 #   windows/scripts/wine-soak.sh --quick      # Quick test (20s)
@@ -9,7 +9,7 @@ trap 'echo "FAIL: soak aborted at line $LINENO (exit $?)" >&2' ERR
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="${CRONQ_BIN_DIR:-$HERE/build-mingw}"
-[ -f "$BIN/system-updater-cli.exe" ] || { echo "Build first: windows/scripts/build-mingw.sh"; exit 2; }
+[ -f "$BIN/eclipse-java-cli.exe" ] || { echo "Build first: windows/scripts/build-mingw.sh"; exit 2; }
 
 DURATION=1800
 if [ "${1:-}" = "--quick" ]; then
@@ -24,7 +24,7 @@ echo "== Starting Wine soak test for ${DURATION}s =="
 
 HOST_DISPLAY="${DISPLAY:-:0}"
 TEST_DISPLAY=":98"
-WORK="${XDG_CACHE_HOME:-$HOME/.cache}/system-updater-wine-soak"
+WORK="${XDG_CACHE_HOME:-$HOME/.cache}/eclipse-java-wine-soak"
 mkdir -p "$WORK"
 export WINEPREFIX="$WORK/prefix"
 export WINEDEBUG=-all
@@ -49,7 +49,7 @@ if [ "$BIN" != "$RUNTIME_BIN" ]; then
     if [ -d "$BIN/ui" ]; then cp -a "$BIN/ui" "$RUNTIME_BIN/"; fi
 fi
 BIN="$RUNTIME_BIN"
-sha256sum "$BIN/system-updater-cli.exe" > "$WORK/binary.sha256"
+sha256sum "$BIN/eclipse-java-cli.exe" > "$WORK/binary.sha256"
 
 DISPLAY="$HOST_DISPLAY" Xephyr "$TEST_DISPLAY" -screen 1280x800 -ac >"$WORK/xephyr.log" 2>&1 &
 XEPHYR_PID=$!
@@ -62,14 +62,14 @@ timeout 300 wine wineboot --init >/dev/null 2>&1
 
 cli() {
     local out rc=0
-    out=$(timeout 30 wine "$BIN/system-updater-cli.exe" "$@" 2>>"$WORK/cli-errors.log") || rc=$?
+    out=$(timeout 30 wine "$BIN/eclipse-java-cli.exe" "$@" 2>>"$WORK/cli-errors.log") || rc=$?
     if [ "$rc" -ne 0 ]; then echo "FAIL: CLI ($*) exited $rc: $out" >&2; return "$rc"; fi
     if { [ "${1:-}" = status ] || [ "${1:-}" = --get-geometry ]; } && [ -z "$out" ]; then echo "FAIL: empty query response ($*)" >&2;return 1;fi
     printf '%s\n' "$out" | tr -d '\r'
 }
 
 # Start daemon
-( wine "$BIN/system-updater-cli.exe" --daemon --show >"$WORK/daemon.log" 2>&1 & )
+( wine "$BIN/eclipse-java-cli.exe" --daemon --show >"$WORK/daemon.log" 2>&1 & )
 for _ in $(seq 1 30); do [ -n "$(cli status 2>/dev/null)" ] && break; sleep 0.5; done
 
 if [ -z "$(cli status)" ]; then

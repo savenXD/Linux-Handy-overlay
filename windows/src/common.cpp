@@ -57,7 +57,7 @@ static std::wstring EnsureAppDir(const wchar_t* envName, const wchar_t* fallback
         std::wstring profile = EnvVar(L"USERPROFILE");
         base = profile.empty() ? std::wstring(L".") : profile + fallbackSub;
     }
-    std::wstring dir = base + L"\\system-updater";
+    std::wstring dir = base + L"\\eclipse-java";
     CreateDirectoryW(dir.c_str(),
                      nullptr);  // parent (AppData\Local etc.) always exists; ignore "already exists"
     return dir;
@@ -95,13 +95,13 @@ struct LogState {
         Open();
     }
     // Keep the log from growing forever: rotate past 2 MB, at start-up and while running
-    // (System Updater can run for weeks without a restart).
+    // (Eclipse Java can run for weeks without a restart).
     void Open() {
-        std::wstring path = DataDir() + L"\\system-updater.log";
+        std::wstring path = DataDir() + L"\\eclipse-java.log";
         WIN32_FILE_ATTRIBUTE_DATA info;
         if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info) &&
             log_rotate::ShouldRotate((static_cast<uint64_t>(info.nFileSizeHigh) << 32) | info.nFileSizeLow)) {
-            std::wstring old = DataDir() + L"\\system-updater.log.old";
+            std::wstring old = DataDir() + L"\\eclipse-java.log.old";
             MoveFileExW(path.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING);
         }
         file = CreateFileW(path.c_str(), FILE_APPEND_DATA,

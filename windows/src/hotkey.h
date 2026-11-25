@@ -43,8 +43,9 @@ bool TakeAction(UINT_PTR token, Id* action, HWND* source); // consumes only an o
 
 // Thread-safe state synchronisation for the hook worker thread
 void UpdateOverlayRect(int left, int top, int right, int bottom);
-void SetTypingTarget(int target);  // 0 = None, 1 = prefer exclusive, 2 = shared
+void SetTypingTarget(int target);  // 0 = None, 1 = prefer exclusive, 2 = shared, 3 = mirror (black LED)
 bool IsSharedTyping();
+bool IsMirrorTyping();
 LONG ForwardedKeyDowns();
 LONG RawForwardedKeyDowns();
 LONG EnqueueFailures();

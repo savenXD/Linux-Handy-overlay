@@ -16,7 +16,7 @@ AppConfig g_cfg;
 std::wstring g_path;
 
 const char* const kDefaultIni =
-    "# System Updater Configuration\n"
+    "# Eclipse Java Configuration\n"
     "\n"
     "[General]\n"
     "width = 360\n"

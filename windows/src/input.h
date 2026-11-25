@@ -18,6 +18,8 @@ void ToggleTypingTarget();
 TypingTarget GetTypingTarget();
 void SetTypingTarget(TypingTarget target);
 void SetSharedTypingTarget();
+void SetMirrorTypingTarget();
+bool IsMirrorMode();
 
 GrabStatus GetGrabStatus();
 void ReleaseGrab();

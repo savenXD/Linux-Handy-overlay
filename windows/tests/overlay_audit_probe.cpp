@@ -29,7 +29,7 @@ struct Child {
         GetWindowThreadProcessId(w, &owner);
         wchar_t cls[128]{};
         GetClassNameW(w, cls, 128);
-        if (owner == child.pid && std::wstring(cls) == L"SystemUpdaterOverlayWindow") child.window = w;
+        if (owner == child.pid && std::wstring(cls) == L"EclipseJavaOverlayWindow") child.window = w;
         return TRUE;
     }
     bool Start(const std::wstring& executable) {
@@ -74,19 +74,19 @@ std::wstring PipeName() {
     DWORD length = 256, session = 0;
     GetUserNameW(user, &length);
     ProcessIdToSessionId(GetCurrentProcessId(), &session);
-    std::wstring result = L"\\\\.\\pipe\\system-updater-";
+    std::wstring result = L"\\\\.\\pipe\\eclipse-java-";
     for (wchar_t c : std::wstring(user)) result += (c == L'/' || c == L'\\') ? L'_' : c;
     return result + L"-" + std::to_wstring(session);
 }
 bool PrepareProfile() {
     wchar_t temp[MAX_PATH]{};
     if (!GetTempPathW(MAX_PATH, temp)) return false;
-    std::wstring root = std::wstring(temp) + L"System UpdaterAudit-" + std::to_wstring(GetCurrentProcessId()) +
+    std::wstring root = std::wstring(temp) + L"Eclipse JavaAudit-" + std::to_wstring(GetCurrentProcessId()) +
                         L"-" + std::to_wstring(GetTickCount64());
     const std::wstring roaming = root + L"\\Roaming", local = root + L"\\Local";
     if (!CreateDirectoryW(root.c_str(), nullptr) || !CreateDirectoryW(roaming.c_str(), nullptr) ||
-        !CreateDirectoryW(local.c_str(), nullptr) || !CreateDirectoryW((roaming + L"\\system-updater").c_str(), nullptr)) return false;
-    FILE* config = _wfopen((roaming + L"\\system-updater\\config.ini").c_str(), L"wb");
+        !CreateDirectoryW(local.c_str(), nullptr) || !CreateDirectoryW((roaming + L"\\eclipse-java").c_str(), nullptr)) return false;
+    FILE* config = _wfopen((roaming + L"\\eclipse-java\\config.ini").c_str(), L"wb");
     if (!config) return false;
     // Test the ordinary UI on Wine too. No real capture is performed.
     std::fputs("[Privacy]\nhide_from_capture = false\n[Appearance]\nmode = 0\n", config);
@@ -98,7 +98,7 @@ bool PrepareProfile() {
 }
 
 int main(int argc, char** argv) {
-    if (argc != 2 || FindWindowW(L"SystemUpdaterOverlayWindow", nullptr)) {
+    if (argc != 2 || FindWindowW(L"EclipseJavaOverlayWindow", nullptr)) {
         std::puts("Refusing: specify the daemon EXE and close any pre-existing test daemon first.");
         return 2;
     }
@@ -163,7 +163,7 @@ int main(int argc, char** argv) {
     PostMessageW(child.window, WM_CRONQ_QUIT, 0, 0);
     Sleep(300);
     Emit("foreign_private_messages_disrupt_daemon", !child.Ours() || Status() == "IPC_UNAVAILABLE", "invalid tokens and unrequested quit");
-    Emit("forged_hotkey_opens_uninstall_prompt", FindWindowW(L"SystemUpdaterKillPrompt", nullptr) != nullptr, "foreign prompt request");
+    Emit("forged_hotkey_opens_uninstall_prompt", FindWindowW(L"EclipseJavaKillPrompt", nullptr) != nullptr, "foreign prompt request");
     reply.clear();
     const bool killed = ipc::Send("KILL", &reply);
     const bool exited = WaitForSingleObject(child.process, 5000) == WAIT_OBJECT_0;

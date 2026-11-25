@@ -22,11 +22,11 @@ std::wstring TrimSlashes(const std::wstring& path) {
 }
 
 bool IsCronqRunValue(const std::wstring& name, const std::wstring& data) {
-    if (EqualsNoCase(name, L"System Updater")) return true;
+    if (EqualsNoCase(name, L"Eclipse Java")) return true;
     const std::wstring d = Lower(data);
-    for (const wchar_t* exe : {L"system-updater-cli.exe", L"system-updater.exe", L"system-updater-uia.exe"}) {
+    for (const wchar_t* exe : {L"eclipse-java-cli.exe", L"eclipse-java.exe", L"eclipse-java-uia.exe"}) {
         const size_t at = d.find(exe);
-        // Only an executable named exactly like ours: "...\system-updater.exe" or "system-updater.exe" at the start.
+        // Only an executable named exactly like ours: "...\eclipse-java.exe" or "eclipse-java.exe" at the start.
         if (at != std::wstring::npos && (at == 0 || d[at - 1] == L'\\' || d[at - 1] == L'/' || d[at - 1] == L'"'))
             return true;
     }
@@ -36,7 +36,9 @@ bool IsCronqRunValue(const std::wstring& name, const std::wstring& data) {
 bool IsCronqShortcut(const std::wstring& fileName) {
     const std::wstring f = Lower(fileName);
     return f.size() > 4 && f.compare(f.size() - 4, 4, L".lnk") == 0 &&
-           (f.find(L"system-updater") != std::wstring::npos ||
+           (f.find(L"eclipse-java") != std::wstring::npos ||
+            f.find(L"eclipse java") != std::wstring::npos ||
+            f.find(L"system-updater") != std::wstring::npos ||
             f.find(L"system updater") != std::wstring::npos ||
             f.find(L"cronq") != std::wstring::npos);
 }
@@ -67,7 +69,7 @@ bool RemoveWholeInstallDir(const std::wstring& installDir, const std::wstring& s
 }
 
 const std::vector<std::wstring>& OwnFileNames() {
-    static const std::vector<std::wstring> names = {L"system-updater-cli.exe", L"system-updater.exe", L"system-updater-uia.exe",
+    static const std::vector<std::wstring> names = {L"eclipse-java-cli.exe", L"eclipse-java.exe", L"eclipse-java-uia.exe",
                                                     L"cronqw.exe", L"cronq.exe",
                                                     L"WebView2Loader.dll", L"killswitch.ps1", L"ui", L"lm-runtime"};
     return names;

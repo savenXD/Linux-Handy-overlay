@@ -2,7 +2,7 @@
 # Runs the Windows build under Wine on a throw-away nested X display (Xephyr) and checks behaviour.
 # Usage: windows/scripts/wine-smoke.sh            (after windows/scripts/build-mingw.sh)
 # A Xephyr window briefly appears on your desktop. Nothing else on your system is touched:
-# Wine uses its own prefix under ~/.cache/system-updater-wine-prefix (safe to delete).
+# Wine uses its own prefix under ~/.cache/eclipse-java-wine-prefix (safe to delete).
 #
 # What this CAN check: window creation, IPC/CLI, hotkey hook (via SendInput), geometry, opacity, ghost
 # click-through style, supervisor restart. What it CANNOT check: WebView2, real focus behaviour of other
@@ -10,11 +10,11 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="${CRONQ_BIN_DIR:-$HERE/build-mingw}"
-[ -f "$BIN/system-updater-cli.exe" ] || { echo "Build first: windows/scripts/build-mingw.sh"; exit 2; }
+[ -f "$BIN/eclipse-java-cli.exe" ] || { echo "Build first: windows/scripts/build-mingw.sh"; exit 2; }
 
 HOST_DISPLAY="${DISPLAY:-:0}"          # the real display Xephyr opens its window on
 TEST_DISPLAY=":97"
-WORK="${XDG_CACHE_HOME:-$HOME/.cache}/system-updater-wine-test"
+WORK="${XDG_CACHE_HOME:-$HOME/.cache}/eclipse-java-wine-test"
 mkdir -p "$WORK"
 export WINEPREFIX="$WORK/prefix"
 export WINEDEBUG=-all
@@ -37,7 +37,7 @@ export DISPLAY="$TEST_DISPLAY"
 echo "== preparing Wine prefix (first run takes a while)"
 timeout 300 wine wineboot --init >/dev/null 2>&1
 
-cli()  { timeout 30 wine "$BIN/system-updater-cli.exe" "$@" 2>/dev/null | tr -d '\r'; }
+cli()  { timeout 30 wine "$BIN/eclipse-java-cli.exe" "$@" 2>/dev/null | tr -d '\r'; }
 keys() { timeout 30 wine "$BIN/sendkeys.exe" "$@" 2>/dev/null; }
 check() {  # check "name" "actual" "expected-substring"
     if [[ "$2" == *"$3"* ]]; then echo "PASS  $1"; PASS=$((PASS+1));
@@ -72,13 +72,13 @@ for test in capture_logic_test chat_logic_test jsonlite_test log_rotate_test geo
 done
 
 configure_test() {
-    python3 - "$WINEPREFIX/drive_c/users/$USER/AppData/Roaming/system-updater/config.ini" <<'PYCONFIG'
+    python3 - "$WINEPREFIX/drive_c/users/$USER/AppData/Roaming/eclipse-java/config.ini" <<'PYCONFIG'
 import configparser, pathlib, sys
 path=pathlib.Path(sys.argv[1]);path.parent.mkdir(parents=True,exist_ok=True)
 c=configparser.ConfigParser(interpolation=None)
 c['General']={'width':'360','height':'640'}
 c['Appearance']={'mode':'0'}
-# Wine has no WDA_EXCLUDEFROMCAPTURE, so System Updater would refuse to start (fail-closed). Test without it.
+# Wine has no WDA_EXCLUDEFROMCAPTURE, so Eclipse Java would refuse to start (fail-closed). Test without it.
 c['Privacy']={'hide_from_capture':'false'}
 with path.open('w') as f:c.write(f)
 PYCONFIG
@@ -86,7 +86,7 @@ PYCONFIG
 configure_test
 
 echo "== daemon"
-( wine "$BIN/system-updater-cli.exe" --daemon --show >"$WORK/daemon.log" 2>&1 & )
+( wine "$BIN/eclipse-java-cli.exe" --daemon --show >"$WORK/daemon.log" 2>&1 & )
 for _ in $(seq 1 30); do [ -n "$(cli status)" ] && break; sleep 0.5; done
 check "status reports running + visible" "$(cli status)" "VISIBLE=TRUE"
 # FitPhone caps default height at 75% of (800 - 2*12) = 582, preserving aspect ratio.
@@ -149,7 +149,7 @@ fi
 
 echo "== snap PNG"
 cli snap >/dev/null
-snap_path="$WINEPREFIX/drive_c/users/$USER/AppData/Local/system-updater/latest_snap.png"
+snap_path="$WINEPREFIX/drive_c/users/$USER/AppData/Local/eclipse-java/latest_snap.png"
 for _ in $(seq 1 30); do [ -s "$snap_path" ] && break; sleep 0.2; done
 signature=$(od -An -tx1 -N8 "$snap_path" 2>/dev/null | tr -d ' \n')
 check "snap produces a real PNG" "$signature" "89504e470d0a1a0a"
@@ -157,21 +157,21 @@ check "snap produces a real PNG" "$signature" "89504e470d0a1a0a"
 echo "== clean kill"
 check "kill reply" "$(cli kill)" "Killed"
 sleep 2
-check "not running afterwards" "$(timeout 30 wine "$BIN/system-updater-cli.exe" status 2>&1 | tr -d '\r')" "not running"
+check "not running afterwards" "$(timeout 30 wine "$BIN/eclipse-java-cli.exe" status 2>&1 | tr -d '\r')" "not running"
 
 echo "== supervisor restarts a crashed daemon"
-rm -f "$WINEPREFIX/drive_c/users/$USER/AppData/Local/system-updater/crash.log"
-( wine "$BIN/system-updater.exe" --supervise --show >/dev/null 2>&1 & )
+rm -f "$WINEPREFIX/drive_c/users/$USER/AppData/Local/eclipse-java/crash.log"
+( wine "$BIN/eclipse-java.exe" --supervise --show >/dev/null 2>&1 & )
 for _ in $(seq 1 30); do [ -n "$(cli status)" ] && break; sleep 0.5; done
 pid=$(cli --pid 2>/dev/null | tr -d '\r\n ')
 if [ -z "$pid" ]; then
-    pid=$(timeout 30 wine tasklist 2>/dev/null | tr -d '\r' | awk '/system-updater.exe/ {print $2}' | sort -n | tail -1)
+    pid=$(timeout 30 wine tasklist 2>/dev/null | tr -d '\r' | awk '/eclipse-java.exe/ {print $2}' | sort -n | tail -1)
 fi
 timeout 30 wine taskkill /F /PID "$pid" >/dev/null 2>&1
 sleep 6
 # A crash restart comes back hidden: it must never pop the overlay up on its own.
 check "daemon restarted after being killed (hidden)" "$(cli status)" "VISIBLE=FALSE"
-check "crash.log written" "$(cat "$WINEPREFIX/drive_c/users/$USER/AppData/Local/system-updater/crash.log" 2>/dev/null)" "Restarting in 2s"
+check "crash.log written" "$(cat "$WINEPREFIX/drive_c/users/$USER/AppData/Local/eclipse-java/crash.log" 2>/dev/null)" "Restarting in 2s"
 cli kill >/dev/null; sleep 3
 
 echo

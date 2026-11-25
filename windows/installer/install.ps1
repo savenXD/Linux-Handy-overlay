@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-  Developer installation script for System Updater (Windows).
-  Mirrors Linux install.sh. Installs to %LOCALAPPDATA%\Programs\System Updater.
+  Developer installation script for Eclipse Java (Windows).
+  Mirrors Linux install.sh. Installs to %LOCALAPPDATA%\Programs\Eclipse Java.
 #>
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -11,23 +11,23 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectDir = Split-Path -Parent $ScriptDir
 $BinDir = @('dist', 'build\Release', 'build', 'build-mingw') |
     ForEach-Object { Join-Path $ProjectDir $_ } |
-    Where-Object { Test-Path (Join-Path $_ 'system-updater-cli.exe') } | Select-Object -First 1
+    Where-Object { Test-Path (Join-Path $_ 'eclipse-java-cli.exe') } | Select-Object -First 1
 if (-not $BinDir) { throw "Build output not found. Run make-dist.ps1 first." }
 
-if (-not (Test-Path (Join-Path $BinDir "system-updater-cli.exe"))) {
-    Write-Error "Build output not found. Please build System Updater or run make-dist.ps1 first."
+if (-not (Test-Path (Join-Path $BinDir "eclipse-java-cli.exe"))) {
+    Write-Error "Build output not found. Please build Eclipse Java or run make-dist.ps1 first."
     exit 1
 }
 
-foreach ($name in @('system-updater-cli.exe', 'system-updater.exe', 'WebView2Loader.dll', 'ui\index.html', 'ui\cronq.css', 'ui\cronq.js', 'ui\lab.html', 'ui\lm.css', 'ui\lm.js', 'lm-runtime\llama-server.exe')) {
+foreach ($name in @('eclipse-java-cli.exe', 'eclipse-java.exe', 'WebView2Loader.dll', 'ui\index.html', 'ui\cronq.css', 'ui\cronq.js', 'ui\lab.html', 'ui\lm.css', 'ui\lm.js', 'lm-runtime\llama-server.exe')) {
     if (-not (Test-Path (Join-Path $BinDir $name) -PathType Leaf)) { throw "Missing build payload: $name" }
 }
 
-$InstallDir = Join-Path $env:LOCALAPPDATA "Programs\System Updater"
-Write-Host "Installing System Updater to: $InstallDir"
+$InstallDir = Join-Path $env:LOCALAPPDATA "Programs\Eclipse Java"
+Write-Host "Installing Eclipse Java to: $InstallDir"
 
 # Stop existing instance if running
-$OldExe = Join-Path $InstallDir "system-updater-cli.exe"
+$OldExe = Join-Path $InstallDir "eclipse-java-cli.exe"
 if (Test-Path $OldExe) {
     Write-Host "Stopping running instance..."
     try {
@@ -37,7 +37,7 @@ if (Test-Path $OldExe) {
     }
 }
 
-Wait-SystemUpdaterExit -InstallDir $InstallDir
+Wait-EclipseJavaExit -InstallDir $InstallDir
 
 # Create installation directory
 if (-not (Test-Path $InstallDir)) {
@@ -45,8 +45,8 @@ if (-not (Test-Path $InstallDir)) {
 }
 
 # Copy executables and libraries
-Copy-Item (Join-Path $BinDir "system-updater-cli.exe") -Destination $InstallDir -Force
-Copy-Item (Join-Path $BinDir "system-updater.exe") -Destination $InstallDir -Force
+Copy-Item (Join-Path $BinDir "eclipse-java-cli.exe") -Destination $InstallDir -Force
+Copy-Item (Join-Path $BinDir "eclipse-java.exe") -Destination $InstallDir -Force
 
 $LoaderDll = Join-Path $BinDir "WebView2Loader.dll"
 if (Test-Path $LoaderDll) {
@@ -70,20 +70,20 @@ Copy-Item -Path (Join-Path $BinDir 'lm-runtime') -Destination $LmDest -Recurse -
 
 # Create Start Menu shortcut
 $StartMenuDir = [Environment]::GetFolderPath('Programs')
-$ShortcutPath = Join-Path $StartMenuDir "System Updater.lnk"
+$ShortcutPath = Join-Path $StartMenuDir "Eclipse Java.lnk"
 $WshShell = New-Object -ComObject WScript.Shell
 $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
-$Shortcut.TargetPath = Join-Path $InstallDir "system-updater.exe"
+$Shortcut.TargetPath = Join-Path $InstallDir "eclipse-java.exe"
 $Shortcut.WorkingDirectory = $InstallDir
-$Shortcut.Description = "System Updater - Always-on-top overlay"
+$Shortcut.Description = "Eclipse Java - Always-on-top overlay"
 $Shortcut.Save()
 Write-Host "Created Start Menu shortcut: $ShortcutPath"
 
 # Configure Autostart Run key
 $RunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 if (-not (Test-Path $RunKey)) { New-Item -Path $RunKey | Out-Null }
-$OverlayCmd = "`"$InstallDir\system-updater.exe`" --supervise"
-Set-ItemProperty -Path $RunKey -Name "System Updater" -Value $OverlayCmd
+$OverlayCmd = "`"$InstallDir\eclipse-java.exe`" --supervise"
+Set-ItemProperty -Path $RunKey -Name "Eclipse Java" -Value $OverlayCmd
 Write-Host "Configured autostart in HKCU Run key."
 
 # Add to user PATH if not present
@@ -97,8 +97,8 @@ if ($InstallDir -notin @($CurrentPath.Split(';') | ForEach-Object { $_.Trim().Tr
 }
 
 # Launch the installed app
-$TargetExe = Join-Path $InstallDir "system-updater.exe"
-Write-Host "Launching System Updater..."
+$TargetExe = Join-Path $InstallDir "eclipse-java.exe"
+Write-Host "Launching Eclipse Java..."
 Start-Process -FilePath $TargetExe
 
-Write-Host "System Updater installed successfully!"
+Write-Host "Eclipse Java installed successfully!"

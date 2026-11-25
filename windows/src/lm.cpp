@@ -230,7 +230,7 @@ void ScanModels() {
         roots.push_back({home+L"\\Downloads","Downloads"});
         roots.push_back({home+L"\\Desktop","Desktop"});
         roots.push_back({home+L"\\Documents","Documents"});
-        roots.push_back({home+L"\\.system-updater\\models","Local Models"});
+        roots.push_back({home+L"\\.eclipse-java\\models","Local Models"});
     }
     roots.push_back({DataDir()+L"\\models","Local Models"});
     const auto programData = Env(L"ProgramData");
@@ -345,7 +345,7 @@ void Http(const std::string& url, const std::string& body, const std::wstring& e
     if (!secure && host != L"127.0.0.1") throw std::runtime_error("An insecure remote download was blocked.");
     const std::wstring path = std::wstring(parts.lpszUrlPath, parts.dwUrlPathLength) +
         std::wstring(parts.lpszExtraInfo ? parts.lpszExtraInfo : L"", parts.dwExtraInfoLength);
-    Internet session(WinHttpOpen(L"System Updater-LM/1", secure ? WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY : WINHTTP_ACCESS_TYPE_NO_PROXY,
+    Internet session(WinHttpOpen(L"Eclipse Java-LM/1", secure ? WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY : WINHTTP_ACCESS_TYPE_NO_PROXY,
                                 WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
     if (!session.handle) throw std::runtime_error("Could not open a network session.");
     WinHttpSetTimeouts(session.handle, 10000, 10000, 30000, secure ? 30000 : receiveMs);
@@ -704,7 +704,7 @@ std::string EngineFailure(const std::wstring& logPath) {
     char exitCode[16]{};
     std::snprintf(exitCode, sizeof(exitCode), "0x%08lX", static_cast<unsigned long>(code));
     std::string reason = std::string("Engine exited (") + exitCode + ").";
-    if (code == 0xC0000135u) reason = "A required engine library is missing. Reinstall System Updater.";
+    if (code == 0xC0000135u) reason = "A required engine library is missing. Reinstall Eclipse Java.";
     if (code == 0xC000001Du) reason = "The engine encountered a CPU instruction this PC does not support.";
     const auto log = ReadSmall(logPath);
     size_t end = log.size();

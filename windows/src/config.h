@@ -41,7 +41,7 @@ bool Reload();               // re-reads config.ini; false if the file could not
 bool SetAppearanceMode(int mode); // persists the Windows appearance preference atomically
 bool SetCorner(const std::string& corner);
 const AppConfig& Get();
-std::wstring Path();         // %APPDATA%\system-updater\config.ini
+std::wstring Path();         // %APPDATA%\eclipse-java\config.ini
 
 // Parses INI text into cfg using the Linux validation rules. Exposed for unit tests.
 void ParseInto(const std::string& text, AppConfig* cfg);

@@ -46,7 +46,7 @@ void Key(WORD vk, bool down) {
 }
 }  // namespace
 int main(int argc, char** argv) {
-    HWND overlay = FindWindowW(L"SystemUpdaterOverlayWindow", nullptr);
+    HWND overlay = FindWindowW(L"EclipseJavaOverlayWindow", nullptr);
     if (!overlay) {
         std::puts("FAIL: daemon not running");
         return 1;
@@ -125,9 +125,9 @@ int main(int argc, char** argv) {
     WNDCLASSW wc{};
     wc.lpfnWndProc = Receiver;
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"System UpdaterTestReceiver";
+    wc.lpszClassName = L"Eclipse JavaTestReceiver";
     RegisterClassW(&wc);
-    HWND window = CreateWindowW(wc.lpszClassName, L"System Updater isolated test receiver", WS_OVERLAPPEDWINDOW, 600,
+    HWND window = CreateWindowW(wc.lpszClassName, L"Eclipse Java isolated test receiver", WS_OVERLAPPEDWINDOW, 600,
                                 100, 400, 300, nullptr, nullptr, wc.hInstance, nullptr);
     edit = CreateWindowW(L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_AUTOVSCROLL, 0, 0, 380, 250,
                          window, nullptr, wc.hInstance, nullptr);
@@ -227,11 +227,11 @@ int main(int argc, char** argv) {
     for(int prompt=0;prompt<3;++prompt) {
         if(prompt==2) Key(VK_ESCAPE,true);
         Key(VK_MENU,true);Key(VK_SHIFT,true);Key('K',true);
-        for(int wait=0;wait<50&&!FindWindowW(L"SystemUpdaterKillPrompt",nullptr);++wait)Pump(20);
-        check("kill shortcut opens confirmation",FindWindowW(L"SystemUpdaterKillPrompt",nullptr)!=nullptr);
+        for(int wait=0;wait<50&&!FindWindowW(L"EclipseJavaKillPrompt",nullptr);++wait)Pump(20);
+        check("kill shortcut opens confirmation",FindWindowW(L"EclipseJavaKillPrompt",nullptr)!=nullptr);
         if(!prompt){Key('K',false);Key(VK_SHIFT,false);Key(VK_MENU,false);}
         Key(VK_ESCAPE,true);Key(VK_ESCAPE,false);Pump(100);
-        check("Escape removes kill confirmation",FindWindowW(L"SystemUpdaterKillPrompt",nullptr)==nullptr);
+        check("Escape removes kill confirmation",FindWindowW(L"EclipseJavaKillPrompt",nullptr)==nullptr);
         if(prompt){Key('K',false);Key(VK_SHIFT,false);Key(VK_MENU,false);}
         Pump(350);
     }

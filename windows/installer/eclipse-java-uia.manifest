@@ -3,10 +3,10 @@
   <assemblyIdentity
     version="0.1.0.0"
     processorArchitecture="amd64"
-    name="SystemUpdater.UIAccess"
+    name="EclipseJava.UIAccess"
     type="win32"
   />
-  <description>System Updater UIAccess Build</description>
+  <description>Eclipse Java UIAccess Build</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>

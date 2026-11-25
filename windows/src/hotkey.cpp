@@ -80,6 +80,7 @@ keyboard_health::Monitor g_health;
 keyboard_stream::Stream g_stream{2500};
 bool g_rawDown[256] = {};
 volatile LONG g_sharedTyping = 0;
+volatile LONG g_mirrorTyping = 0;
 keyboard_health::RepairBudget g_repairBudget;
 volatile LONG g_rawAvailable = 0, g_fallbackAvailable = 0;
 volatile LONG g_forwardedDowns = 0, g_rawForwardedDowns = 0;
@@ -244,7 +245,7 @@ void CheckForeground() {
     InterlockedExchange(&g_repairPending,1);
 }
 
-// Shortcuts that only change the overlay's window. While it is hidden they are not System Updater's, so
+// Shortcuts that only change the overlay's window. While it is hidden they are not Eclipse Java's, so
 // the key reaches the focused application (Alt+Left stays "Back" in browsers, and so on).
 bool IsLayoutHotkey(Id id) {
     switch (id) {
@@ -320,7 +321,8 @@ LRESULT CALLBACK LowLevelMouseProc(int code, WPARAM wp, LPARAM lp) {
             // camouflage, transparent pixels pass the click to the window underneath.
             // Definitively outside clicks release interception immediately,
             // even while UI rendering is briefly stalled. UI ends the session.
-            if (!inside)
+            // Explicit mirror (black LED) mode stays active when clicking the main window.
+            if (!inside && !InterlockedCompareExchange(&g_mirrorTyping, 0, 0))
                 InterlockedExchange(&g_typingTarget, 0);
             PostMessageW(g_target, WM_CRONQ_CLICK, inside ? wp : 0, MAKELPARAM(ms->pt.x, ms->pt.y));
         }
@@ -636,7 +638,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int code, WPARAM wp, LPARAM lp) {
 }
 
 // The low-level mouse hook runs for every mouse movement on the whole system (1000+ times a second
-// with gaming mice) and adds latency to the cursor when System Updater is busy. It is only needed to notice
+// with gaming mice) and adds latency to the cursor when Eclipse Java is busy. It is only needed to notice
 // clicks on or away from the overlay, including while hidden typing is active.
 void SetMouseHook(bool wanted) {
     if (wanted && !g_mouseHook && !InterlockedCompareExchange(&g_stopping, 0, 0)) {
@@ -758,7 +760,7 @@ DWORD WINAPI RawThreadProc(LPVOID) {
     WNDCLASSW wc{};
     wc.lpfnWndProc = InputWindowProc;
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"SystemUpdaterKeyboardHealth";
+    wc.lpszClassName = L"EclipseJavaKeyboardHealth";
     RegisterClassW(&wc);
     g_inputWindow =
         CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
@@ -802,7 +804,7 @@ DWORD WINAPI HookThreadProc(LPVOID) {
     WNDCLASSW wc{};
     wc.lpfnWndProc = DefWindowProcW;
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"SystemUpdaterKeyboardHook";
+    wc.lpszClassName = L"EclipseJavaKeyboardHook";
     RegisterClassW(&wc);
     HWND diagnostic =
         CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
@@ -970,7 +972,8 @@ void UpdateOverlayRect(int left, int top, int right, int bottom) {
 }
 
 void SetTypingTarget(int target) {
-    InterlockedExchange(&g_sharedTyping, target && (target == 2 || !IsHookInstalled()) ? 1 : 0);
+    InterlockedExchange(&g_mirrorTyping, target == 3 ? 1 : 0);
+    InterlockedExchange(&g_sharedTyping, target && (target >= 2 || !IsHookInstalled()) ? 1 : 0);
     InterlockedExchange(&g_typingTarget, target ? 1 : 0);
     if (g_rawThreadId)
         PostThreadMessageW(g_rawThreadId, kMouseHookMessage, 0, 0);
@@ -979,6 +982,7 @@ void SetTypingTarget(int target) {
 void SetClipboardShield(bool enabled) { InterlockedExchange(&g_shieldEnabled, enabled ? 1 : 0); }
 
 bool IsSharedTyping() { return InterlockedCompareExchange(&g_sharedTyping, 0, 0) != 0; }
+bool IsMirrorTyping() { return InterlockedCompareExchange(&g_mirrorTyping, 0, 0) != 0; }
 LONG ForwardedKeyDowns() { return InterlockedCompareExchange(&g_forwardedDowns, 0, 0); }
 LONG RawForwardedKeyDowns() { return InterlockedCompareExchange(&g_rawForwardedDowns, 0, 0); }
 LONG EnqueueFailures() { return InterlockedCompareExchange(&g_enqueueFailures, 0, 0); }

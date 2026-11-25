@@ -24,11 +24,11 @@ void Chord(WORD last) {
 }
 }
 int main() {
-    if(FindWindowW(L"SystemUpdaterOverlayWindow",nullptr))return 2;
+    if(FindWindowW(L"EclipseJavaOverlayWindow",nullptr))return 2;
     wchar_t temp[MAX_PATH]{};GetTempPathW(MAX_PATH,temp);
-    const auto root=std::filesystem::path(temp)/(L"System UpdaterLmHotkey-"+std::to_wstring(GetCurrentProcessId()));
-    std::filesystem::create_directories(root/L"system-updater");
-    std::ofstream(root/L"system-updater"/L"config.ini")<<"[Privacy]\nhide_from_capture=false\n";
+    const auto root=std::filesystem::path(temp)/(L"Eclipse JavaLmHotkey-"+std::to_wstring(GetCurrentProcessId()));
+    std::filesystem::create_directories(root/L"eclipse-java");
+    std::ofstream(root/L"eclipse-java"/L"config.ini")<<"[Privacy]\nhide_from_capture=false\n";
     SetEnvironmentVariableW(L"APPDATA",root.c_str());SetEnvironmentVariableW(L"LOCALAPPDATA",root.c_str());
     if(!config::Init())return 2;
     raise::Init();if(!overlay::Init(true))return 2;
@@ -42,7 +42,7 @@ int main() {
     ok=ok && !hotkey::IsLocked() && std::abs(overlay::GetOpacity()-opacity)<.001;
     Key(VK_MENU,true);Key('A',true);Key('A',false);Key(VK_MENU,false);Pump(350);
     ok=ok && std::abs(overlay::GetOpacity()-(opacity-.1))<.001;
-    std::ifstream log(root/L"system-updater"/L"system-updater.log");std::stringstream text;text<<log.rdbuf();
+    std::ifstream log(root/L"eclipse-java"/L"eclipse-java.log");std::stringstream text;text<<log.rdbuf();
     ok=ok && text.str().find("Alt+A+K -> Stop local model")!=std::string::npos && text.str().find("Alt+A+S -> Start local model")!=std::string::npos;
     hotkey::Cleanup();input::Cleanup();overlay::Cleanup();raise::Cleanup();
     std::puts(ok?"PASS: model chords preserve opacity and do not lock; standalone Alt+A still works":"FAIL: model chord routing");

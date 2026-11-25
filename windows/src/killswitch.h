@@ -1,5 +1,5 @@
 // Alt+Shift+K kill switch: an on-screen confirmation, then a detached native cleanup (purge.cpp) that
-// removes System Updater and all of its data from this PC.
+// removes Eclipse Java and all of its data from this PC.
 #pragma once
 
 #include "common.h"

@@ -24,11 +24,11 @@ int main() {
     CHECK(TagName(R"({"tag_name":"v1;rm -rf"})").empty());  // only version-like tags
 
     const std::string sums =
-        "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef  system-updater-setup.exe\r\n"
+        "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef  eclipse-java-setup.exe\r\n"
         "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff  other.exe\n";
-    CHECK(Sha256For(sums, "system-updater-setup.exe") == "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+    CHECK(Sha256For(sums, "eclipse-java-setup.exe") == "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
     CHECK(Sha256For(sums, "other.exe").size() == 64);
     CHECK(Sha256For(sums, "missing.exe").empty());
-    CHECK(Sha256For("short  system-updater-setup.exe", "system-updater-setup.exe").empty());
+    CHECK(Sha256For("short  eclipse-java-setup.exe", "eclipse-java-setup.exe").empty());
     std::puts("update_logic_test: all checks passed");
 }

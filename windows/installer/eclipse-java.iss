@@ -1,4 +1,4 @@
-; System Updater Inno Setup Installer Script
+; Eclipse Java Inno Setup Installer Script
 ; Targets Windows 10 (2004+) and Windows 11 x64
 ; Per-user installation (no administrator privileges required)
 
@@ -7,50 +7,50 @@
 #endif
 
 [Setup]
-AppId=SystemUpdater.Windows
+AppId=EclipseJava.Windows
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19041
-AppName=System Updater
+AppName=Eclipse Java
 AppVersion={#AppVersion}
-AppPublisher=System Updater
-DefaultDirName={localappdata}\Programs\System Updater
+AppPublisher=Eclipse Java
+DefaultDirName={localappdata}\Programs\Eclipse Java
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=system-updater-setup-{#AppVersion}
+OutputBaseFilename=eclipse-java-setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 ChangesEnvironment=yes
-UninstallDisplayIcon={app}\system-updater.exe
+UninstallDisplayIcon={app}\eclipse-java.exe
 CloseApplications=no
 
 [Tasks]
-Name: "autostart"; Description: "Start System Updater automatically when I sign in"; GroupDescription: "Options:"; Flags: checkedonce
-Name: "addtopath"; Description: "Add System Updater command-line helper to user PATH (enables 'system-updater-cli' in any terminal)"; GroupDescription: "Options:"; Flags: unchecked
+Name: "autostart"; Description: "Start Eclipse Java automatically when I sign in"; GroupDescription: "Options:"; Flags: checkedonce
+Name: "addtopath"; Description: "Add Eclipse Java command-line helper to user PATH (enables 'eclipse-java-cli' in any terminal)"; GroupDescription: "Options:"; Flags: unchecked
 
 [Files]
-Source: "..\dist\system-updater-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\system-updater.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\eclipse-java-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\eclipse-java.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\WebView2Loader.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\ui\*"; DestDir: "{app}\ui"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\dist\lm-runtime\*"; DestDir: "{app}\lm-runtime"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\System Updater"; Filename: "{app}\system-updater.exe"; Parameters: "--supervise --show"; WorkingDir: "{app}"
+Name: "{userprograms}\Eclipse Java"; Filename: "{app}\eclipse-java.exe"; Parameters: "--supervise --show"; WorkingDir: "{app}"
 
 [InstallDelete]
 ; The kill switch is native since 1.2; remove the old PowerShell helper on upgrade.
 Type: files; Name: "{app}\killswitch.ps1"
 
 [Run]
-Filename: "{app}\system-updater.exe"; Parameters: "--supervise --show"; Description: "Launch System Updater"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\eclipse-java.exe"; Parameters: "--supervise --show"; Description: "Launch Eclipse Java"; Flags: nowait postinstall skipifsilent
 
 [Registry]
 ; Autostart Run key
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "System Updater"; ValueData: """{app}\system-updater.exe"" --supervise"; Flags: uninsdeletevalue; Tasks: autostart
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "System Updater"; Flags: deletevalue; Check: not WizardIsTaskSelected('autostart')
-Root: HKCU; Subkey: "Software\System Updater\Installer"; ValueType: dword; ValueName: "PathAdded"; ValueData: "1"; Flags: uninsdeletevalue; Check: NeedsAddPath(ExpandConstant('{app}')); Tasks: addtopath
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Eclipse Java"; ValueData: """{app}\eclipse-java.exe"" --supervise"; Flags: uninsdeletevalue; Tasks: autostart
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Eclipse Java"; Flags: deletevalue; Check: not WizardIsTaskSelected('autostart')
+Root: HKCU; Subkey: "Software\Eclipse Java\Installer"; ValueType: dword; ValueName: "PathAdded"; ValueData: "1"; Flags: uninsdeletevalue; Check: NeedsAddPath(ExpandConstant('{app}')); Tasks: addtopath
 ; User PATH addition
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:GetUserPath|{app}}"; Check: NeedsAddPath(ExpandConstant('{app}')); Tasks: addtopath
 
@@ -80,19 +80,19 @@ begin
   else Result := Original + ';' + Param;
 end;
 
-function StopRunningSystemUpdater(Dir: string): Boolean;
+function StopRunningEclipseJava(Dir: string): Boolean;
 var
   ResultCode: Integer;
   Exe: string;
   Attempt: Integer;
 begin
   Result := True;
-  Exe := Dir + '\system-updater-cli.exe';
+  Exe := Dir + '\eclipse-java-cli.exe';
   if FileExists(Exe) then
   begin
     if not Exec(Exe, 'kill', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then begin Result := False; exit; end;
     for Attempt := 1 to 150 do begin
-      if FindWindowByClassName('SystemUpdaterOverlayWindow') = 0 then exit;
+      if FindWindowByClassName('EclipseJavaOverlayWindow') = 0 then exit;
       Sleep(100);
     end;
     Result := False;
@@ -141,7 +141,7 @@ begin
       MsgBox('Microsoft Edge WebView2 Runtime is required for full functionality.'#13#10 +
              'Please download and install it manually from:'#13#10 +
              'https://go.microsoft.com/fwlink/p/?LinkId=2124703'#13#10 +
-             'System Updater will degrade gracefully in fallback mode until installed.',
+             'Eclipse Java will degrade gracefully in fallback mode until installed.',
              mbInformation, MB_OK);
     end;
   end;
@@ -149,8 +149,8 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  if not StopRunningSystemUpdater(ExpandConstant('{app}')) then begin
-    Result := 'System Updater did not stop. Close it and retry setup.'; exit;
+  if not StopRunningEclipseJava(ExpandConstant('{app}')) then begin
+    Result := 'Eclipse Java did not stop. Close it and retry setup.'; exit;
   end;
   EnsureWebView2Runtime();
   Result := '';
@@ -162,7 +162,7 @@ var
   P: Integer;
   Owned: Cardinal;
 begin
-  if not RegQueryDWordValue(HKEY_CURRENT_USER, 'Software\System Updater\Installer', 'PathAdded', Owned) then exit;
+  if not RegQueryDWordValue(HKEY_CURRENT_USER, 'Software\Eclipse Java\Installer', 'PathAdded', Owned) then exit;
   if Owned <> 1 then exit;
   if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Original) then exit;
   Updated := '';
@@ -189,7 +189,7 @@ begin
   if UninstallSilent then exit;
   Choice := CreateCustomForm(ScaleX(480), ScaleY(120), False, False);
   try
-    Choice.Caption := 'System Updater data';
+    Choice.Caption := 'Eclipse Java data';
     Choice.ClientWidth := ScaleX(480);
     Choice.ClientHeight := ScaleY(120);
     PurgeCheckBox := TCheckBox.Create(Choice);
@@ -220,16 +220,16 @@ var
 begin
   if CurUninstallStep = usUninstall then
   begin
-    if not StopRunningSystemUpdater(ExpandConstant('{app}')) then
-      RaiseException('System Updater did not stop. Close it and retry uninstall.');
+    if not StopRunningEclipseJava(ExpandConstant('{app}')) then
+      RaiseException('Eclipse Java did not stop. Close it and retry uninstall.');
     RemoveAppPath();
   end
   else if CurUninstallStep = usPostUninstall then
   begin
     if ShouldPurge then
     begin
-      AppDataDir := ExpandConstant('{userappdata}\system-updater');
-      LocalAppDataDir := ExpandConstant('{localappdata}\system-updater');
+      AppDataDir := ExpandConstant('{userappdata}\eclipse-java');
+      LocalAppDataDir := ExpandConstant('{localappdata}\eclipse-java');
       DelTree(AppDataDir, True, True, True);
       DelTree(LocalAppDataDir, True, True, True);
     end;

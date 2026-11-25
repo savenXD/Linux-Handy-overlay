@@ -47,7 +47,7 @@ std::wstring SelfPath() {
 }
 
 // Same resolution as DataDir()/ConfigDir() in common.cpp: the environment first, so the purge
-// removes exactly the folders System Updater wrote to.
+// removes exactly the folders Eclipse Java wrote to.
 std::wstring LocalAppData() {
     std::wstring v = Env(L"LOCALAPPDATA");
     return v.empty() ? Known(FOLDERID_LocalAppData) : TrimSlashes(v);
@@ -110,7 +110,7 @@ bool DeleteTreeOnce(const std::wstring& path) {
     return RemoveDirectoryW(path.c_str()) != 0;
 }
 
-// WebView2 helpers may hold files open for a moment after System Updater exits: retry for ~20 s.
+// WebView2 helpers may hold files open for a moment after Eclipse Java exits: retry for ~20 s.
 void Remove(const std::wstring& path) {
     if (path.empty() || !Exists(path)) return;
     if (g_dry) {
@@ -132,10 +132,10 @@ void WaitForParent(DWORD pid) {
     }
 }
 
-// Every System Updater process of this user (supervisor included) and the WebView2 processes they started.
+// Every Eclipse Java process of this user (supervisor included) and the WebView2 processes they started.
 void StopProcesses() {
     if (g_dry) {
-        Step(L"would stop System Updater processes");
+        Step(L"would stop Eclipse Java processes");
         return;
     }
     const DWORD self = GetCurrentProcessId();
@@ -151,11 +151,11 @@ void StopProcesses() {
             all.emplace_back(pe.th32ProcessID, pe.th32ParentProcessID);
             names.emplace_back(pe.szExeFile);
             const std::wstring n = Lower(pe.szExeFile);
-            if (pe.th32ProcessID != self && (n == L"system-updater-cli.exe" || n == L"system-updater.exe" || n == L"system-updater-uia.exe"))
+            if (pe.th32ProcessID != self && (n == L"eclipse-java-cli.exe" || n == L"eclipse-java.exe" || n == L"eclipse-java-uia.exe"))
                 ours.insert(pe.th32ProcessID);
         }
         CloseHandle(snap);
-        // Add descendants (msedgewebview2.exe browser, renderer, GPU ...) of System Updater processes.
+        // Add descendants (msedgewebview2.exe browser, renderer, GPU ...) of Eclipse Java processes.
         for (bool grew = true; grew;) {
             grew = false;
             for (const auto& p : all)
@@ -171,7 +171,7 @@ void StopProcesses() {
             }
         Sleep(300);
     }
-    Step(L"stopped System Updater processes");
+    Step(L"stopped Eclipse Java processes");
 }
 
 void RemoveRunValues(HKEY root, const wchar_t* subkey) {
@@ -215,8 +215,8 @@ void RemoveShortcutsIn(const std::wstring& folder, bool startMenuFolderToo) {
         while (FindNextFileW(find, &fd));
         FindClose(find);
     }
-    if (startMenuFolderToo) {  // a Start Menu folder named System Updater only, never a Desktop folder
-        const std::wstring menu = folder + L"\\System Updater";
+    if (startMenuFolderToo) {  // a Start Menu folder named Eclipse Java only, never a Desktop folder
+        const std::wstring menu = folder + L"\\Eclipse Java";
         DWORD attr = GetFileAttributesW(menu.c_str());
         if (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY)) Remove(menu);
     }
@@ -264,12 +264,12 @@ void RemoveKey(HKEY root, const wchar_t* subkey) {
 
 void RemoveInstallDir(const std::wstring& installDir) {
     const std::wstring local = LocalAppData();
-    const std::wstring standard = local.empty() ? std::wstring() : local + L"\\Programs\\System Updater";
+    const std::wstring standard = local.empty() ? std::wstring() : local + L"\\Programs\\Eclipse Java";
     if (RemoveWholeInstallDir(installDir, standard)) {
         Remove(installDir);
         return;
     }
-    // Portable / developer folder: only System Updater's own files.
+    // Portable / developer folder: only Eclipse Java's own files.
     WIN32_FIND_DATAW fd;
     HANDLE find = FindFirstFileW((installDir + L"\\*").c_str(), &fd);
     if (find == INVALID_HANDLE_VALUE) return;
@@ -287,7 +287,7 @@ void RemoveTempLeftovers(const std::wstring& self) {
     if (temp.empty()) return;
     temp = TrimSlashes(temp);
     WIN32_FIND_DATAW fd;
-    HANDLE find = FindFirstFileW((temp + L"\\system-updater*").c_str(), &fd);
+    HANDLE find = FindFirstFileW((temp + L"\\eclipse-java*").c_str(), &fd);
     if (find == INVALID_HANDLE_VALUE) return;
     std::vector<std::wstring> items;
     do items.push_back(temp + L"\\" + fd.cFileName);
@@ -382,7 +382,7 @@ void CleanUserAssist() {
     if (RegOpenKeyExW(HKEY_CURRENT_USER, kUserAssist, 0, KEY_READ, &base) != ERROR_SUCCESS) return;
 
     std::vector<std::wstring> targets = {
-        Rot13(L"system-updater"),
+        Rot13(L"eclipse-java"),
         Rot13(L"cronq"),
         Rot13(L"codetantra-guard")
     };
@@ -430,7 +430,7 @@ void CleanRunMru() {
         if (RegEnumValueW(key, i, name, &nameLen, nullptr, &type, reinterpret_cast<BYTE*>(data), &dataLen) != ERROR_SUCCESS) break;
         if (type == REG_SZ) {
             std::wstring d = Lower(data);
-            if (d.find(L"system-updater") != std::wstring::npos ||
+            if (d.find(L"eclipse-java") != std::wstring::npos ||
                 d.find(L"cronq") != std::wstring::npos ||
                 d.find(L"codetantra-guard") != std::wstring::npos) {
                 toDelete.push_back(name);
@@ -449,10 +449,10 @@ bool Launch() {
     std::wstring self = SelfPath();
     std::wstring dir = self.substr(0, self.find_last_of(L"\\/"));
     // Prefer the windowless overlay executable so no console window flashes.
-    std::wstring source = Exists(dir + L"\\system-updater.exe") ? dir + L"\\system-updater.exe" : self;
+    std::wstring source = Exists(dir + L"\\eclipse-java.exe") ? dir + L"\\eclipse-java.exe" : self;
     wchar_t tmp[MAX_PATH] = {};
     if (!GetTempPathW(MAX_PATH, tmp)) return false;
-    const std::wstring copy = std::wstring(tmp) + L"system-updater-purge-" + std::to_wstring(GetTickCount64()) + L".exe";
+    const std::wstring copy = std::wstring(tmp) + L"eclipse-java-purge-" + std::to_wstring(GetTickCount64()) + L".exe";
     if (!CopyFileW(source.c_str(), copy.c_str(), FALSE)) {
         LogErr("KILL", "Could not copy the purge helper (%lu).", GetLastError());
         return false;
@@ -509,17 +509,17 @@ int Run(const std::wstring& installDirIn, DWORD parentPid, bool dryRun) {
 
     // 4. User PATH and installer registration.
     RemoveFromUserPath(installDir);
-    RemoveKey(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SystemUpdater.Windows_is1");
-    RemoveKey(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SystemUpdater.Windows_is1");
-    RemoveKey(HKEY_CURRENT_USER, L"Software\\System Updater");
+    RemoveKey(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\EclipseJava.Windows_is1");
+    RemoveKey(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\EclipseJava.Windows_is1");
+    RemoveKey(HKEY_CURRENT_USER, L"Software\\Eclipse Java");
     CleanUserAssist();
     CleanRunMru();
 
-    // 5. Data (settings, logins, logs, snaps; Pictures\system-updater from versions before 1.2) and the program.
+    // 5. Data (settings, logins, logs, snaps; Pictures\eclipse-java from versions before 1.2) and the program.
     const std::wstring local = LocalAppData(), roaming = RoamingAppData(), pictures = Known(FOLDERID_Pictures);
-    if (!local.empty()) Remove(local + L"\\system-updater");
-    if (!roaming.empty()) Remove(roaming + L"\\system-updater");
-    if (!pictures.empty()) Remove(pictures + L"\\system-updater");
+    if (!local.empty()) Remove(local + L"\\eclipse-java");
+    if (!roaming.empty()) Remove(roaming + L"\\eclipse-java");
+    if (!pictures.empty()) Remove(pictures + L"\\eclipse-java");
     RemoveTempLeftovers(self);
     if (!installDir.empty()) RemoveInstallDir(installDir);
 

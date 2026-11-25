@@ -25,7 +25,7 @@ void CALLBACK Foreground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWO
     }
     if (g_restores >= 10 || !IsWindow(g_lastExternal) || Ours(g_lastExternal)) return;
     ++g_restores;
-    // The only focus operation targets the external window, never System Updater.
+    // The only focus operation targets the external window, never Eclipse Java.
     if (SetForegroundWindow(g_lastExternal))
         LogErr("FOCUS_GUARD", "Overlay received focus; restored 0x%p", static_cast<void*>(g_lastExternal));
     else

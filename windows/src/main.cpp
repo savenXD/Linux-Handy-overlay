@@ -1,6 +1,6 @@
-// System Updater for Windows.
-//   system-updater.exe      windowless overlay process (autostart, Start Menu, supervisor)
-//   system-updater-cli.exe  command-line control tool
+// Eclipse Java for Windows.
+//   eclipse-java.exe      windowless overlay process (autostart, Start Menu, supervisor)
+//   eclipse-java-cli.exe  command-line control tool
 #include "app.h"
 #include "chat_view.h"
 #include "focus_guard.h"
@@ -70,7 +70,7 @@ std::wstring OverlayExe() {
 #ifdef CRONQ_UIACCESS
     return SelfPath();
 #else
-    std::wstring sibling = DirOf(SelfPath()) + L"\\system-updater.exe";
+    std::wstring sibling = DirOf(SelfPath()) + L"\\eclipse-java.exe";
     return FileExists(sibling) ? sibling : SelfPath();
 #endif
 }
@@ -143,7 +143,7 @@ int RunDaemon(bool forceVisible) {
         ~Apartment() { CoUninitialize(); }
     } apartmentScope;
     EnableDpiAwareness();
-    Log("MAIN", "=== Starting System Updater (%s) ===", kVersion);
+    Log("MAIN", "=== Starting Eclipse Java (%s) ===", kVersion);
 
     if (!config::Init()) {
         LogErr("MAIN", "Failed to initialize configuration.");
@@ -185,7 +185,7 @@ int RunDaemon(bool forceVisible) {
     SetConsoleCtrlHandler(ConsoleCtrlHandler, TRUE);
 
     if (!startVisible) {
-        Log("MAIN", "System Updater started in BACKGROUND mode (hidden). Press Alt+%c to show it, or run: system-updater-cli show",
+        Log("MAIN", "Eclipse Java started in BACKGROUND mode (hidden). Press Alt+%c to show it, or run: eclipse-java-cli show",
             (char)toupper(cfg.toggleKey));
     }
 
@@ -219,14 +219,14 @@ void AppendCrashLog(DWORD code, int64_t delayMs) {
     if (!f) return;
     SYSTEMTIME t;
     GetLocalTime(&t);
-    fprintf(f, "[%04d-%02d-%02d %02d:%02d:%02d] System Updater crashed/exited with code %lu. Restarting in %llds...\n",
+    fprintf(f, "[%04d-%02d-%02d %02d:%02d:%02d] Eclipse Java crashed/exited with code %lu. Restarting in %llds...\n",
             t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, (unsigned long)code,
             (long long)(delayMs / 1000));
     fclose(f);
 }
 
 int RunSupervisor(const std::vector<std::string>& passthrough) {
-    HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\SystemUpdaterSupervisor");
+    HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\EclipseJavaSupervisor");
     if (mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
         // Another supervisor is already watching; a Start Menu launch still means "show it".
         std::string resp;
@@ -260,7 +260,7 @@ int RunSupervisor(const std::vector<std::string>& passthrough) {
         GetExitCodeProcess(proc, &code);
         CloseHandle(proc);
 
-        // Clean exit (`system-updater-cli kill`, Ctrl+C) or a failure a restart cannot fix: stop supervising.
+        // Clean exit (`eclipse-java-cli kill`, Ctrl+C) or a failure a restart cannot fix: stop supervising.
         if (!recovery_logic::ShouldRestart(code)) break;
         const int64_t delay = backoff.Next(NowUs() / 1000);
         AppendCrashLog(code, delay);
@@ -275,7 +275,7 @@ int RunSupervisor(const std::vector<std::string>& passthrough) {
 int Remote(const std::string& cmd, const char* okMessage, bool printResponse = false) {
     std::string resp;
     if (!ipc::Send(cmd, &resp)) {
-        fprintf(stderr, "Error: System Updater is not running.\n");
+        fprintf(stderr, "Error: Eclipse Java is not running.\n");
         return 1;
     }
     if (printResponse)
@@ -288,8 +288,8 @@ int Remote(const std::string& cmd, const char* okMessage, bool printResponse = f
 int Help(const char* prog) {
     printf("Usage: %s [OPTIONS]\n", prog);
     printf("Quick commands:\n");
-    printf("  system-updater-cli  Bring up overlay (launch if not running)\n");
-    printf("  system-updater-cli kill  Kill running overlay daemon\n");
+    printf("  eclipse-java-cli  Bring up overlay (launch if not running)\n");
+    printf("  eclipse-java-cli kill  Kill running overlay daemon\n");
     printf("Options / Subcommands:\n");
     printf("  --show, show                  Show / bring up overlay\n");
     printf("  --hide, hide                  Hide running overlay\n");
@@ -325,23 +325,23 @@ int Help(const char* prog) {
 }
 
 #ifdef CRONQ_CONSOLE
-// system-updater-cli.exe: start the overlay in the background (hidden console-less process) and wait for it.
+// eclipse-java-cli.exe: start the overlay in the background (hidden console-less process) and wait for it.
 int LaunchBackground(bool show) {
     std::wstring args = L"--daemon";
     if (show) args += L" --show";
     if (!Spawn(OverlayExe(), args, DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, nullptr)) {
-        fprintf(stderr, "System Updater: Failed to start (error %lu).\n", GetLastError());
+        fprintf(stderr, "Eclipse Java: Failed to start (error %lu).\n", GetLastError());
         return 1;
     }
     for (int i = 0; i < 30; i++) {
         std::string resp;
         if (ipc::Send("STATUS", &resp)) {
-            printf("System Updater: Started and brought up.\n");
+            printf("Eclipse Java: Started and brought up.\n");
             return 0;
         }
         Sleep(100);
     }
-    printf("System Updater: Failed to start. Check %s for details.\n", Narrow(DataDir() + L"\\system-updater.log").c_str());
+    printf("Eclipse Java: Failed to start. Check %s for details.\n", Narrow(DataDir() + L"\\eclipse-java.log").c_str());
     return 1;
 }
 #endif
@@ -350,7 +350,7 @@ int StartOrShow(const std::vector<std::string>& args) {
     bool show = args.empty() || HasShowFlag(args);
     std::string resp;
     if (show && ipc::Send("SHOW", &resp)) {
-        printf("System Updater: %s\n", args.empty() ? "Brought up." : "Overlay shown.");
+        printf("Eclipse Java: %s\n", args.empty() ? "Brought up." : "Overlay shown.");
         return 0;
     }
 #ifdef CRONQ_CONSOLE
@@ -368,14 +368,14 @@ int RunCli(const std::vector<std::string>& args) {
         if (is("--kill") || is("kill") || is("--stop") || is("stop") || is("--quit") || is("quit")) {
             std::string resp;
             if (ipc::Send("KILL", &resp))
-                printf("System Updater: Killed.\n");
+                printf("Eclipse Java: Killed.\n");
             else
-                printf("System Updater is not running.\n");
+                printf("Eclipse Java is not running.\n");
             return 0;
         } else if (is("--toggle") || is("toggle")) {
-            return Remote("TOGGLE", "System Updater: Toggled visibility.");
+            return Remote("TOGGLE", "Eclipse Java: Toggled visibility.");
         } else if (is("--hide") || is("hide")) {
-            return Remote("HIDE", "System Updater: Overlay hidden.");
+            return Remote("HIDE", "Eclipse Java: Overlay hidden.");
         } else if (is("--mode")) {
             std::string cmd = "MODE";
             if (i + 1 < args.size() && args[i + 1][0] != '-') {
@@ -388,20 +388,20 @@ int RunCli(const std::vector<std::string>& args) {
             }
             std::string resp;
             if (!ipc::Send(cmd, &resp)) {
-                fprintf(stderr, "Error: System Updater is not running.\n");
+                fprintf(stderr, "Error: Eclipse Java is not running.\n");
                 return 1;
             }
-            printf("System Updater: %s\n", Trim(resp).c_str());
+            printf("Eclipse Java: %s\n", Trim(resp).c_str());
             return 0;
         } else if (is("--ghost")) {
             std::string cmd = "GHOST";
             if (i + 1 < args.size() && args[i + 1][0] != '-') cmd += " " + args[++i];
             std::string resp;
             if (!ipc::Send(cmd, &resp)) {
-                fprintf(stderr, "Error: System Updater is not running.\n");
+                fprintf(stderr, "Error: Eclipse Java is not running.\n");
                 return 1;
             }
-            printf("System Updater: %s\n", Trim(resp).c_str());
+            printf("Eclipse Java: %s\n", Trim(resp).c_str());
             return 0;
         } else if (is("--app")) {
             if (i + 1 >= args.size()) {
@@ -413,7 +413,7 @@ int RunCli(const std::vector<std::string>& args) {
                 fprintf(stderr, "Error: --app expects home, chatgpt, lab or lm.\n");
                 return 1;
             }
-            std::string okMsg = "System Updater: Switched to '" + name + "'.";
+            std::string okMsg = "Eclipse Java: Switched to '" + name + "'.";
             std::string resp;
             if (!ipc::Send("APP " + name, &resp)) {
 #ifdef CRONQ_CONSOLE
@@ -422,7 +422,7 @@ int RunCli(const std::vector<std::string>& args) {
                     return Remote("APP " + name, okMsg.c_str());
                 }
 #endif
-                fprintf(stderr, "Error: System Updater is not running.\n");
+                fprintf(stderr, "Error: Eclipse Java is not running.\n");
                 return 1;
             }
             if (!okMsg.empty()) printf("%s\n", okMsg.c_str());
@@ -446,9 +446,9 @@ int RunCli(const std::vector<std::string>& args) {
         } else if (is("--paste")) {
             return Remote("PASTE", nullptr);
         } else if (is("--reset") || is("--refresh-all") || is("reset")) {
-            return Remote("UNIVERSAL_RESET", "System Updater: Universal reset triggered (new state).");
+            return Remote("UNIVERSAL_RESET", "Eclipse Java: Universal reset triggered (new state).");
         } else if (is("--reload-config")) {
-            return Remote("RELOAD_CONFIG", "System Updater: Configuration reloaded.");
+            return Remote("RELOAD_CONFIG", "Eclipse Java: Configuration reloaded.");
         } else if (is("--opacity") && i + 1 < args.size()) {
             return Remote("SET_OPACITY " + args[i + 1], nullptr);
         } else if (is("--size") && i + 2 < args.size()) {
@@ -471,7 +471,7 @@ int RunCli(const std::vector<std::string>& args) {
             printf("%s\n", kVersion);
             return 0;
         } else if (is("--help") || is("-h")) {
-            return Help("system-updater-cli");
+            return Help("eclipse-java-cli");
         }
     }
     return StartOrShow(args);

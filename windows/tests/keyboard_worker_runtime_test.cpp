@@ -44,18 +44,18 @@ DWORD WINAPI InjectOutsideClick(void* arg) {
 bool Profile() {
     wchar_t temp[MAX_PATH]{};
     if (!GetTempPathW(MAX_PATH, temp)) return false;
-    const auto root = std::wstring(temp) + L"System UpdaterWorkerTest-" + std::to_wstring(GetCurrentProcessId()) +
+    const auto root = std::wstring(temp) + L"Eclipse JavaWorkerTest-" + std::to_wstring(GetCurrentProcessId()) +
                       L"-" + std::to_wstring(GetTickCount64());
     CreateDirectoryW(root.c_str(), nullptr);
-    CreateDirectoryW((root + L"\\system-updater").c_str(), nullptr);
-    FILE* config = _wfopen((root + L"\\system-updater\\config.ini").c_str(), L"wb");
+    CreateDirectoryW((root + L"\\eclipse-java").c_str(), nullptr);
+    FILE* config = _wfopen((root + L"\\eclipse-java\\config.ini").c_str(), L"wb");
     if (!config) return false;
     std::fputs("[Privacy]\nhide_from_capture = false\n", config); std::fclose(config);
     return SetEnvironmentVariableW(L"APPDATA", root.c_str()) && SetEnvironmentVariableW(L"LOCALAPPDATA", root.c_str());
 }
 }
 int main() {
-    if (FindWindowW(L"SystemUpdaterOverlayWindow", nullptr) || !Profile() || !config::Init()) return 2;
+    if (FindWindowW(L"EclipseJavaOverlayWindow", nullptr) || !Profile() || !config::Init()) return 2;
     raise::Init();
     if (!overlay::Init(true)) return 2;
     input::Init(overlay::Hwnd());
@@ -66,7 +66,7 @@ int main() {
     const HWND sink = KeyboardSink();
     DWORD owner = 0;
     const DWORD rawWorkerId = GetWindowThreadProcessId(sink, &owner);
-    const HWND hookWindow=FindWindowExW(HWND_MESSAGE,nullptr,L"SystemUpdaterKeyboardHook",nullptr);
+    const HWND hookWindow=FindWindowExW(HWND_MESSAGE,nullptr,L"EclipseJavaKeyboardHook",nullptr);
     DWORD hookOwner=0;const DWORD workerId=GetWindowThreadProcessId(hookWindow,&hookOwner);
     check("raw sink belongs to this fixture's input worker", sink && owner == GetCurrentProcessId() && hookOwner==owner && workerId != rawWorkerId && workerId != GetCurrentThreadId());
     // A second in-process component replaces our registration. Other processes'
@@ -124,7 +124,7 @@ int main() {
     DWORD newOwner = 0;
     const DWORD newWorkerId = GetWindowThreadProcessId(KeyboardSink(), &newOwner);
     check("confirmed exited worker is safely restarted", newOwner == GetCurrentProcessId() && newWorkerId == rawWorkerId &&
-          GetWindowThreadProcessId(FindWindowExW(HWND_MESSAGE,nullptr,L"SystemUpdaterKeyboardHook",nullptr),nullptr)!=workerId &&
+          GetWindowThreadProcessId(FindWindowExW(HWND_MESSAGE,nullptr,L"EclipseJavaKeyboardHook",nullptr),nullptr)!=workerId &&
           hotkey::IsWorkerResponsive() && hotkey::IsRawMonitorAvailable() && hotkey::IsToggleFallbackAvailable());
     check("worker restart preserves typing request using shared routing", input::GetTypingTarget() == input::TypingTarget::Overlay &&
           hotkey::IsSharedTyping() && input::GetGrabStatus() == input::GrabStatus::Shared);

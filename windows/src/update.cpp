@@ -19,7 +19,7 @@ namespace {
 constexpr wchar_t kHost[] = L"api.github.com";
 constexpr wchar_t kLatestPath[] = L"/repos/savenXD/Linux-Handy-overlay/releases/latest";
 constexpr char kDownloadBase[] = "https://github.com/savenXD/Linux-Handy-overlay/releases/download/";
-constexpr char kSetupName[] = "system-updater-setup.exe";
+constexpr char kSetupName[] = "eclipse-java-setup.exe";
 constexpr size_t kMaxDownload = 200u * 1024u * 1024u;
 
 struct Internet {
@@ -43,7 +43,7 @@ bool Get(const std::string& url, std::string* body, DWORD* status) {
     if (!WinHttpCrackUrl(wurl.c_str(), 0, 0, &parts) || parts.nScheme != INTERNET_SCHEME_HTTPS) return false;
 
     // A generic client name: nothing that identifies the user.
-    Internet session(WinHttpOpen(L"SystemUpdater-Updater", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+    Internet session(WinHttpOpen(L"EclipseJava-Updater", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
                                  WINHTTP_NO_PROXY_BYPASS, 0));
     if (!session.h) return false;
     DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
@@ -106,7 +106,7 @@ bool AskYes(const char* question) {
 }  // namespace
 
 int Run(bool assumeYes) {
-    printf("Checking for a newer System Updater...\n");
+    printf("Checking for a newer Eclipse Java...\n");
     std::string json;
     DWORD status = 0;
     if (!Get(std::string("https://") + Narrow(kHost) + Narrow(kLatestPath), &json, &status)) {
@@ -120,10 +120,10 @@ int Run(bool assumeYes) {
         return 1;
     }
     if (update_logic::CompareVersions(tag, CRONQ_VERSION) <= 0) {
-        printf("System Updater is up to date (%s).\n", CRONQ_VERSION);
+        printf("Eclipse Java is up to date (%s).\n", CRONQ_VERSION);
         return 0;
     }
-    printf("System Updater %s is available (you have %s).\n", tag.c_str(), CRONQ_VERSION);
+    printf("Eclipse Java %s is available (you have %s).\n", tag.c_str(), CRONQ_VERSION);
     if (!assumeYes && !AskYes("Download and install it now?")) {
         printf("Not updated.\n");
         return 0;
@@ -152,7 +152,7 @@ int Run(bool assumeYes) {
 
     wchar_t tmp[MAX_PATH] = {};
     if (!GetTempPathW(MAX_PATH, tmp)) return 1;
-    const std::wstring path = std::wstring(tmp) + L"system-updater-setup-" + Widen(tag) + L".exe";
+    const std::wstring path = std::wstring(tmp) + L"eclipse-java-setup-" + Widen(tag) + L".exe";
     HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     DWORD written = 0;
     bool saved = file != INVALID_HANDLE_VALUE &&
@@ -164,7 +164,7 @@ int Run(bool assumeYes) {
         DeleteFileW(path.c_str());
         return 1;
     }
-    printf("Checksum verified. Starting the installer (it closes the running System Updater itself).\n");
+    printf("Checksum verified. Starting the installer (it closes the running Eclipse Java itself).\n");
     if (reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32) {
         fprintf(stderr, "Could not start the installer: %s\n", Narrow(path).c_str());
         return 1;

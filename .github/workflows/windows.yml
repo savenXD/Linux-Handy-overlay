@@ -72,24 +72,24 @@ jobs:
       - name: Install Inno Setup
         run: choco install innosetup -y
       - name: Build Installer
-        run: '& "C:\Program Files (x86)\Inno Setup 6\iscc.exe" windows\installer\system-updater.iss'
+        run: '& "C:\Program Files (x86)\Inno Setup 6\iscc.exe" windows\installer\eclipse-java.iss'
       - name: Prepare release assets
         shell: pwsh
         run: |
           $version = (Get-Content windows/VERSION -Raw).Trim()
-          if (Test-Path "windows/dist/system-updater-setup-$version.exe") {
-            Copy-Item "windows/dist/system-updater-setup-$version.exe" windows/dist/cronq-setup.exe
-          } elseif (Test-Path "windows/dist/cronq-setup-$version.exe") {
-            Copy-Item "windows/dist/cronq-setup-$version.exe" windows/dist/cronq-setup.exe
+          if (Test-Path "windows/dist/eclipse-java-setup-$version.exe") {
+            Copy-Item "windows/dist/eclipse-java-setup-$version.exe" windows/dist/eclipse-java-setup.exe
+          } elseif (Test-Path "windows/dist/eclipse-java-setup-$version.exe") {
+            Copy-Item "windows/dist/eclipse-java-setup-$version.exe" windows/dist/eclipse-java-setup.exe
           }
-          $hash = (Get-FileHash windows/dist/cronq-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  cronq-setup.exe" | Set-Content windows/dist/SHA256SUMS.txt -Encoding ascii
+          $hash = (Get-FileHash windows/dist/eclipse-java-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  eclipse-java-setup.exe" | Set-Content windows/dist/SHA256SUMS.txt -Encoding ascii
       - name: Upload Installer Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: cronq-setup
+          name: eclipse-java-setup
           path: |
-            windows/dist/cronq-setup.exe
+            windows/dist/eclipse-java-setup.exe
             windows/dist/SHA256SUMS.txt
       - uses: actions/download-artifact@v4
         if: startsWith(github.ref, 'refs/tags/v')
@@ -103,7 +103,7 @@ jobs:
           $tag = $env:RELEASE_TAG
           if ($tag -ne "v$((Get-Content windows/VERSION -Raw).Trim())") { throw 'Release tag does not match Windows version' }
           $title = if ($tag -eq 'v2.0.0') { "Tyche's Favor - Cronq 2.0.0" } else { $tag }
-          gh release create $tag windows/dist/cronq-setup.exe windows/dist/SHA256SUMS.txt linux-dist/cronq-linux-x86_64.tar.gz linux-dist/SHA256SUMS-linux.txt `
+          gh release create $tag windows/dist/eclipse-java-setup.exe windows/dist/SHA256SUMS.txt linux-dist/cronq-linux-x86_64.tar.gz linux-dist/SHA256SUMS-linux.txt `
             --title $title --notes-file "windows/$tag.md" --latest
           if ($LASTEXITCODE -ne 0) { throw 'GitHub release publication failed' }
         env:

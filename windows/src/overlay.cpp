@@ -30,7 +30,7 @@ namespace {
 
 constexpr DWORD kAffinityExclude = 0x00000011;  // WDA_EXCLUDEFROMCAPTURE
 
-const wchar_t* const kClassName = L"SystemUpdaterOverlayWindow";
+const wchar_t* const kClassName = L"EclipseJavaOverlayWindow";
 constexpr UINT_PTR kDragTimerId = 2;
 constexpr UINT_PTR kTypingHoverTimerId = 3;
 constexpr UINT kTrayMessage = WM_APP + 45;
@@ -62,7 +62,7 @@ void AddRecoveryIcon() {
     icon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     icon.uCallbackMessage = kTrayMessage;
     icon.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
-    lstrcpynW(icon.szTip, L"System Updater: click to show/hide; right-click to repair keyboard", ARRAYSIZE(icon.szTip));
+    lstrcpynW(icon.szTip, L"Eclipse Java: click to show/hide; right-click to repair keyboard", ARRAYSIZE(icon.szTip));
     g_trayAdded = Shell_NotifyIconW(NIM_ADD, &icon) != FALSE;
     if (!g_trayAdded) LogErr("WINDOW", "Could not add mouse recovery icon (%lu).", GetLastError());
 }
@@ -330,9 +330,9 @@ void Paint(HDC wndDc) {
             const bool typing = input::GetTypingTarget() == input::TypingTarget::Overlay &&
                                 input::GetGrabStatus() != input::GrabStatus::Failed;
             const int cx = rc.right - S(52), cy = rc.bottom - S(23), d = S(7);
-            if (typing) FillRound(wndDc, R(cx-d,cy-d,cx+d,cy+d), d, RGB(20,100,50));
+            if (typing) FillRound(wndDc, R(cx-d,cy-d,cx+d,cy+d), d, hotkey::IsMirrorTyping() ? RGB(200,200,200) : RGB(20,100,50));
             FillRound(wndDc, R(cx-d/2,cy-d/2,cx+(d+1)/2,cy+(d+1)/2), d/2,
-                      typing ? (hotkey::IsSharedTyping() ? RGB(245,158,11) : RGB(34,197,94)) : RGB(115,115,115));
+                      typing ? (hotkey::IsMirrorTyping() ? RGB(10,10,10) : (hotkey::IsSharedTyping() ? RGB(245,158,11) : RGB(34,197,94))) : RGB(115,115,115));
             const int gx=rc.right-S(24);
             FillRound(wndDc,R(gx-d/2,cy-d/2,gx+(d+1)/2,cy+(d+1)/2),d/2,
                       input::GetGhostMode()==input::GhostMode::On ? RGB(168,85,247) : RGB(115,115,115));
@@ -371,9 +371,9 @@ void Paint(HDC wndDc) {
         const RECT& pill=i ? lay.pillGhost : lay.pillMode;
         int cx=(pill.left+pill.right)/2, cy=(pill.top+pill.bottom)/2, d=S(7);
         COLORREF dot=i ? (ghost ? RGB(168,85,247) : RGB(115,115,115))
-                       : (typing ? (hotkey::IsSharedTyping() ? RGB(245,158,11) : RGB(34,197,94)) : RGB(115,115,115));
+                       : (typing ? (hotkey::IsMirrorTyping() ? RGB(10,10,10) : (hotkey::IsSharedTyping() ? RGB(245,158,11) : RGB(34,197,94))) : RGB(115,115,115));
         if (i ? ghost : typing) {
-            const COLORREF halo = i ? RGB(85,43,125) : (hotkey::IsSharedTyping() ? RGB(125,79,6) : RGB(17,99,47));
+            const COLORREF halo = i ? RGB(85,43,125) : (hotkey::IsMirrorTyping() ? RGB(200,200,200) : (hotkey::IsSharedTyping() ? RGB(125,79,6) : RGB(17,99,47)));
             FillRound(dc,R(cx-d,cy-d,cx+d,cy+d),d,halo);
         }
         FillRound(dc,R(cx-d/2,cy-d/2,cx+(d+1)/2,cy+(d+1)/2),d/2,dot);
@@ -785,7 +785,7 @@ BOOL CALLBACK ProtectEnumProc(HWND hwnd, LPARAM) {
 
 }  // namespace
 
-// Windows only lets a process exclude its own windows from capture, and System Updater creates all of its
+// Windows only lets a process exclude its own windows from capture, and Eclipse Java creates all of its
 // top-level windows (overlay, kill prompt) on this UI thread. WebView2's own popups belong to
 // msedgewebview2.exe and cannot be excluded: chat_view.cpp disables them instead.
 void ProtectAllWindows() {
@@ -820,7 +820,7 @@ bool Init(bool startVisible) {
     // TOPMOST: above normal windows. TOOLWINDOW: no taskbar button / Alt+Tab entry.
     // NOACTIVATE: never becomes the foreground window. LAYERED: opacity + click-through.
     DWORD ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED;
-    g_hwnd = CreateWindowExW(ex, kClassName, L"System Updater", WS_POPUP, g_x, g_y, g_w, g_h, nullptr, nullptr, g_inst,
+    g_hwnd = CreateWindowExW(ex, kClassName, L"Eclipse Java", WS_POPUP, g_x, g_y, g_w, g_h, nullptr, nullptr, g_inst,
                              nullptr);
     if (!g_hwnd) {
         LogErr("WINDOW", "CreateWindowEx failed (%lu).", GetLastError());
@@ -831,10 +831,10 @@ bool Init(bool startVisible) {
     if (cfg.hideFromCapture && !SetCaptureHidden(true)) {
         // Fail closed: never run visible to recorders when the user asked for protection.
         MessageBoxW(nullptr,
-                    L"System Updater cannot hide itself from screen capture on this Windows version (needs Windows 10 2004 or "
+                    L"Eclipse Java cannot hide itself from screen capture on this Windows version (needs Windows 10 2004 or "
                     L"newer), so it will not start.\n\nTo run anyway, set hide_from_capture = false under [Privacy] in "
                     L"config.ini.",
-                    L"System Updater", MB_OK | MB_ICONWARNING | MB_TOPMOST);
+                    L"Eclipse Java", MB_OK | MB_ICONWARNING | MB_TOPMOST);
         DestroyWindow(g_hwnd);
         g_hwnd = nullptr;
         g_refusedForCapture = true;
@@ -1194,7 +1194,7 @@ void UniversalReset() {
         g_userMoved = false;
         chat_view::UniversalReset();
         SwitchAppNow("home");
-        ShowToast("System Updater reset to new state");
+        ShowToast("Eclipse Java reset to new state");
     });
 }
 

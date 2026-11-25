@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Developer uninstallation script for System Updater (Windows).
+  Developer uninstallation script for Eclipse Java (Windows).
   Mirrors Linux uninstall.sh.
 .PARAMETER Purge
   Deletes configuration, logins, and webview data in AppData.
@@ -14,12 +14,12 @@ $ErrorActionPreference = 'Stop'
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $ScriptDir 'process.ps1')
 
-$InstallDir = Join-Path $env:LOCALAPPDATA "Programs\System Updater"
-$Exe = Join-Path $InstallDir "system-updater-cli.exe"
+$InstallDir = Join-Path $env:LOCALAPPDATA "Programs\Eclipse Java"
+$Exe = Join-Path $InstallDir "eclipse-java-cli.exe"
 
 # Stop running instance
 if (Test-Path $Exe) {
-    Write-Host "Stopping running System Updater instance..."
+    Write-Host "Stopping running Eclipse Java instance..."
     try {
         & $Exe kill | Out-Null
     } catch {
@@ -27,11 +27,11 @@ if (Test-Path $Exe) {
     }
 }
 
-Wait-SystemUpdaterExit -InstallDir $InstallDir
+Wait-EclipseJavaExit -InstallDir $InstallDir
 
 # Remove Start Menu shortcut
 $StartMenuDir = [Environment]::GetFolderPath('Programs')
-$ShortcutPath = Join-Path $StartMenuDir "System Updater.lnk"
+$ShortcutPath = Join-Path $StartMenuDir "Eclipse Java.lnk"
 if (Test-Path $ShortcutPath) {
     Remove-Item -Force $ShortcutPath
     Write-Host "Removed Start Menu shortcut."
@@ -39,8 +39,8 @@ if (Test-Path $ShortcutPath) {
 
 # Remove Autostart Run key
 $RunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-if (Get-ItemProperty -Path $RunKey -Name "System Updater" -ErrorAction SilentlyContinue) {
-    Remove-ItemProperty -Path $RunKey -Name "System Updater"
+if (Get-ItemProperty -Path $RunKey -Name "Eclipse Java" -ErrorAction SilentlyContinue) {
+    Remove-ItemProperty -Path $RunKey -Name "Eclipse Java"
     Write-Host "Removed autostart Run entry."
 }
 
@@ -63,8 +63,8 @@ if (Test-Path $InstallDir) {
 # Purge data if requested
 if ($Purge) {
     Write-Host "Purging settings, webview data and logs..."
-    $AppData = Join-Path $env:APPDATA "system-updater"
-    $LocalAppData = Join-Path $env:LOCALAPPDATA "system-updater"
+    $AppData = Join-Path $env:APPDATA "eclipse-java"
+    $LocalAppData = Join-Path $env:LOCALAPPDATA "eclipse-java"
 
     if (Test-Path $AppData) {
         Remove-Item -Recurse -Force $AppData
@@ -74,9 +74,9 @@ if ($Purge) {
         Remove-Item -Recurse -Force $LocalAppData
         Write-Host "Deleted $LocalAppData"
     }
-    Write-Host "Note: Screenshots in Pictures\system-updater are preserved."
+    Write-Host "Note: Screenshots in Pictures\eclipse-java are preserved."
 } else {
     Write-Host "Settings and login state retained in AppData. Pass -Purge to remove them."
 }
 
-Write-Host "System Updater uninstalled successfully."
+Write-Host "Eclipse Java uninstalled successfully."

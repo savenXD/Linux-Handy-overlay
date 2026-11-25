@@ -79,7 +79,7 @@ std::map<std::string,std::string> Done(int id) {
 }
 int main(int argc,char** argv) {
     wchar_t temp[MAX_PATH]{};GetTempPathW(MAX_PATH,temp);
-    directory=std::wstring(temp)+L"system-updater-lm-test-"+std::to_wstring(GetCurrentProcessId());
+    directory=std::wstring(temp)+L"eclipse-java-lm-test-"+std::to_wstring(GetCurrentProcessId());
     std::filesystem::create_directories(directory);
     SetEnvironmentVariableW(L"USERPROFILE",directory.c_str());
     SetEnvironmentVariableW(L"OLLAMA_MODELS",nullptr);

@@ -43,7 +43,7 @@ void ClearClipboard(HWND w) { if (OpenClipboard(w)) { EmptyClipboard(); CloseCli
 std::wstring Text(HWND w) { wchar_t text[512]{}; GetWindowTextW(w, text, 512); return text; }
 }
 int main() {
-    if (!FindWindowW(L"SystemUpdaterOverlayWindow", nullptr)) { std::puts("FAIL: start daemon first"); return 1; }
+    if (!FindWindowW(L"EclipseJavaOverlayWindow", nullptr)) { std::puts("FAIL: start daemon first"); return 1; }
     WNDCLASSW wc{}; wc.lpfnWndProc = Receiver; wc.hInstance = GetModuleHandleW(nullptr); wc.lpszClassName = L"GodCopyFixture";
     RegisterClassW(&wc);
     HWND window = CreateWindowW(wc.lpszClassName, L"God-copy test", WS_OVERLAPPEDWINDOW | WS_VISIBLE,

@@ -49,7 +49,7 @@ std::unique_ptr<SnapJob> g_pendingClipboard;
 std::unique_ptr<SnapJob> g_workerJob;
 unsigned g_clipboardAttempts = 0;
 
-// Snaps live in %LOCALAPPDATA%\system-updater\snaps: unlike Pictures, it is never synced
+// Snaps live in %LOCALAPPDATA%\eclipse-java\snaps: unlike Pictures, it is never synced
 // to OneDrive.
 std::wstring SnapDir(screen_capture::Backend backend) {
     std::wstring dir = DataDir() + (backend == screen_capture::Backend::WgcWindow ? L"\\snaps-wgc-window"
@@ -430,7 +430,7 @@ static void StartCapture(screen_capture::Backend backend) {
     DWORD targetPid = 0;
     if (g_windowTarget && GetWindowThreadProcessId(g_windowTarget, &targetPid) &&
         targetPid == GetCurrentProcessId())
-        g_windowTarget = nullptr;  // do not accidentally capture System Updater's own UI
+        g_windowTarget = nullptr;  // do not accidentally capture Eclipse Java's own UI
     g_cancelled = false;
     KillTimer(overlay::Hwnd(), kSnapRevertTimerId);
     ui::PostToUi("{\"type\":\"snap-state\",\"state\":\"snapping\"}");

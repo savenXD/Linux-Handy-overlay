@@ -52,6 +52,7 @@ void PushState() {
       << (input::GetTypingTarget() == input::TypingTarget::Overlay &&
           input::GetGrabStatus() != input::GrabStatus::Failed ? "overlay" : "normal")
       << "\",\"shared\":" << (hotkey::IsSharedTyping() ? "true" : "false")
+      << ",\"mirror\":" << (hotkey::IsMirrorTyping() ? "true" : "false")
       << ",\"ghost\":" << (input::GetGhostMode() == input::GhostMode::On ? "true" : "false")
       << ",\"grab\":\""
       << (input::GetGrabStatus() == input::GrabStatus::Failed   ? "failed"

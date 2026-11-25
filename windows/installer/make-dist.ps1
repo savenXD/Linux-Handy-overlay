@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Builds System Updater in Release configuration and stages files into windows/dist/ for packaging.
+  Builds Eclipse Java in Release configuration and stages files into windows/dist/ for packaging.
 #>
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -25,7 +25,7 @@ if (-not (Test-Path $ReleaseBin)) {
 }
 
 $UiSrc = Join-Path $ReleaseBin "ui"
-foreach ($name in @('system-updater-cli.exe', 'system-updater.exe', 'WebView2Loader.dll', 'ui\index.html', 'ui\cronq.css', 'ui\cronq.js', 'ui\lab.html', 'ui\lm.css', 'ui\lm.js', 'ui\hardware.js', 'ui\hardware.css', 'lm-runtime\llama-server.exe', 'lm-runtime\LICENSE-llama.cpp')) {
+foreach ($name in @('eclipse-java-cli.exe', 'eclipse-java.exe', 'WebView2Loader.dll', 'ui\index.html', 'ui\cronq.css', 'ui\cronq.js', 'ui\lab.html', 'ui\lm.css', 'ui\lm.js', 'ui\hardware.js', 'ui\hardware.css', 'lm-runtime\llama-server.exe', 'lm-runtime\LICENSE-llama.cpp')) {
     if (-not (Test-Path (Join-Path $ReleaseBin $name) -PathType Leaf)) { throw "Missing build payload: $name" }
 }
 
@@ -33,7 +33,7 @@ Write-Host "=== Staging distribution directory: $DistDir ==="
 $StagingDir = Join-Path $BuildDir 'staging-dist'
 if (Test-Path $StagingDir) { Remove-Item -Recurse -Force $StagingDir }
 New-Item -ItemType Directory -Path $StagingDir | Out-Null
-foreach ($name in @('system-updater-cli.exe', 'system-updater.exe', 'WebView2Loader.dll')) {
+foreach ($name in @('eclipse-java-cli.exe', 'eclipse-java.exe', 'WebView2Loader.dll')) {
     Copy-Item (Join-Path $ReleaseBin $name) -Destination $StagingDir -Force
 }
 Copy-Item -Path $UiSrc -Destination (Join-Path $StagingDir 'ui') -Recurse -Force

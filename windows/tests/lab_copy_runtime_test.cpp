@@ -19,10 +19,10 @@ static std::wstring ReadClipboard() {
 }
 int main() {
     wchar_t temp[MAX_PATH]{};if(!GetTempPathW(MAX_PATH,temp))return 2;
-    const auto profile=std::wstring(temp)+L"System UpdaterLabCopy-"+std::to_wstring(GetCurrentProcessId());
-    CreateDirectoryW(profile.c_str(),nullptr);CreateDirectoryW((profile+L"\\system-updater").c_str(),nullptr);
+    const auto profile=std::wstring(temp)+L"Eclipse JavaLabCopy-"+std::to_wstring(GetCurrentProcessId());
+    CreateDirectoryW(profile.c_str(),nullptr);CreateDirectoryW((profile+L"\\eclipse-java").c_str(),nullptr);
     SetEnvironmentVariableW(L"APPDATA",profile.c_str());SetEnvironmentVariableW(L"LOCALAPPDATA",profile.c_str());
-    FILE* file=_wfopen((profile+L"\\system-updater\\config.ini").c_str(),L"wb");if(!file)return 2;
+    FILE* file=_wfopen((profile+L"\\eclipse-java\\config.ini").c_str(),L"wb");if(!file)return 2;
     std::fputs("[Privacy]\nhide_from_capture=false\n",file);std::fclose(file);
     if(!config::Init())return 2;raise::Init();if(!overlay::Init(true))return 2;
     HWND external=CreateWindowW(L"EDIT",L"External app",WS_OVERLAPPEDWINDOW|WS_VISIBLE,700,50,300,200,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);

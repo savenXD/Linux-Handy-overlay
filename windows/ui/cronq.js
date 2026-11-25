@@ -43,9 +43,11 @@
     if(state.app==='lab'&&!$('lab-frame').getAttribute('src'))$('lab-frame').src='lab.html';
     labMessage({type:'theme',light:!!state.palette?.light});
     $('mode').disabled=state.app==='lab';
-    $('mode').className = `nav-pill ${state.mode === 'overlay' ? (state.shared ? 'pill-shared' : 'pill-overlay') : 'pill-normal'}`;
+    $('mode').className = `nav-pill ${state.mode === 'overlay' ? (state.mirror ? 'pill-mirror' : state.shared ? 'pill-shared' : 'pill-overlay') : 'pill-normal'}`;
     $('mode').setAttribute('aria-label', state.mode === 'overlay' ?
-      (state.shared ? 'Typing: overlay and normal app (Alt+M to return)' : 'Typing: overlay only (Alt+M to return)') :
+      (state.mirror ? 'Typing: main window + overlay mirror (Alt+M to return)' :
+       state.shared ? 'Typing: overlay and normal app (Alt+M to mirror)' :
+       'Typing: overlay only (Alt+M to mirror)') :
       'Typing: normal app (Alt+M to type in overlay)');
     $('mode').setAttribute('aria-pressed', String(state.mode === 'overlay'));
     $('ghost-pill').className = `nav-pill ${state.ghost ? 'pill-ghost' : 'pill-solid'}`;
