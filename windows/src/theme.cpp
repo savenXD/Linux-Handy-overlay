@@ -47,18 +47,21 @@ if(!window.__cronqApplyAppearance){
     const p=current;
     const css=`:root{color-scheme:${mode}!important;--bg-primary:${p.background}!important;--bg-secondary:${p.surface}!important;--bg-tertiary:${p.raised}!important;--main-surface-primary:${p.background}!important;--main-surface-secondary:${p.surface}!important;--main-surface-tertiary:${p.raised}!important;--sidebar-surface-primary:${p.surface}!important;--text-primary:${p.text}!important;--text-secondary:${p.muted}!important;--text-tertiary:${p.muted}!important;--border-light:${p.border}!important;--border-medium:${p.border}!important}html,body{background:${p.background}!important;color:${p.text}!important}main{background-color:${p.background}!important}`;
     const minimal=p.minimal ? `
-      header,nav,aside,footer,#stage-slideover-sidebar,#stage-sidebar,
+      header,nav,aside,footer,form,#thread-bottom,#thread-bottom-container,
+      #stage-slideover-sidebar,#stage-sidebar,#prompt-textarea,textarea,[contenteditable="true"],[role="textbox"],
+      [data-testid="composer-background"],[data-testid="send-button"],[data-testid="fruitjuice-send-button"],
       [data-testid="sidebar"],[data-testid="model-switcher-dropdown-button"],
       [data-testid="conversation-options-button"],[data-testid="share-chat-button"],
-      [data-testid*="avatar"],[data-testid="thread-bottom-disclaimer"],[data-testid="chatgpt-logo"],svg[aria-label="ChatGPT"],
-      article button,article [role="group"],.avatar {display:none!important}
-      html,body,body :where(div,section,article,main,form,header,footer,nav,aside,textarea,[contenteditable]){background:transparent!important;border-color:transparent!important;box-shadow:none!important;border-radius:0!important}
-      body,body :where(p,span,li,div,textarea,[contenteditable],h1,h2,h3,h4,pre,code,button,a){color:${p.text}!important}
-      main{padding-top:0!important}
-      textarea:focus-visible,[contenteditable]:focus-visible{outline:none!important}
-      button[data-testid="send-button"] svg{display:none!important}
-      button[data-testid="send-button"]::after{content:'Send';font-size:12px}
-      button[data-testid="send-button"]{color:${p.text}!important;background:transparent!important;border:0!important}
+      [data-testid*="avatar"],[data-testid="thread-bottom-disclaimer"],[data-testid="chatgpt-logo"],
+      [data-testid*="turn-action-button"],[data-testid="scroll-to-bottom-button"],
+      [data-message-author-role="user"],article[data-turn="user"],
+      svg[aria-label="ChatGPT"],article button,article [role="group"],.avatar,
+      h1:not(.markdown *),h2:not(.markdown *),h3:not(.markdown *) {display:none!important}
+      html,body,body :where(div,section,article,main,header,footer,nav,aside){background:transparent!important;border-color:transparent!important;box-shadow:none!important;border-radius:0!important}
+      body,body :where(p,span,li,div,h1,h2,h3,h4,pre,code,td,th,blockquote,a){color:${p.text}!important}
+      main{padding:4px 8px!important;margin:0!important;max-width:100%!important}
+      [data-message-author-role="assistant"]{padding:2px 0!important;margin:0!important}
+      ::-webkit-scrollbar{width:0!important;height:0!important}
     ` : '';
     if(style.textContent!==css+minimal)style.textContent=css+minimal;
   };
