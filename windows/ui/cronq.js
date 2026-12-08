@@ -38,7 +38,7 @@
       }
 
     }
-    for (const app of ['home','chatgpt','notes']) { const el = $(app); if (el) el.hidden = app !== state.app; }
+    for (const app of ['home','chatgpt','notes','coi']) { const el = $(app); if (el) el.hidden = app !== state.app; }
     window.dispatchEvent(new CustomEvent('cronq-app-state', {detail:state}));
     $('mode').disabled = false;
     $('mode').className = `nav-pill ${state.mode === 'overlay' ? (state.mirror ? 'pill-mirror' : state.shared ? 'pill-shared' : 'pill-overlay') : 'pill-normal'}`;
@@ -74,6 +74,14 @@
   $('page-entry').addEventListener('dblclick', e => {
     if (e.button === 0 && state.app === 'home') {
       e.preventDefault(); post('nav', {app:'notes'});
+    }
+  });
+  $('coi-entry').addEventListener('dblclick', e => {
+    if (e.button === 0 && state.app === 'home') post('nav', {app:'coi'});
+  });
+  $('coi-entry').addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && state.app === 'home') {
+      e.preventDefault(); post('nav', {app:'coi'});
     }
   });
   $('recovery').addEventListener('dblclick', e => {

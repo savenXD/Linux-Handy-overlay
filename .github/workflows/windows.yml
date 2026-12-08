@@ -58,11 +58,9 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content windows/VERSION -Raw).Trim()
-          if (Test-Path "windows/dist/eclipse-java-setup-$version.exe") {
-            Copy-Item "windows/dist/eclipse-java-setup-$version.exe" windows/dist/eclipse-java-setup.exe
-          } elseif (Test-Path "windows/dist/eclipse-java-setup-$version.exe") {
-            Copy-Item "windows/dist/eclipse-java-setup-$version.exe" windows/dist/eclipse-java-setup.exe
-          }
+          $installer = "windows/dist/eclipse-java-setup-$version.exe"
+          if (-not (Test-Path $installer)) { throw "Missing built installer: $installer" }
+          Copy-Item $installer windows/dist/eclipse-java-setup.exe
           $hash = (Get-FileHash windows/dist/eclipse-java-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  eclipse-java-setup.exe" | Set-Content windows/dist/SHA256SUMS.txt -Encoding ascii
       - name: Upload Installer Artifact
@@ -83,7 +81,12 @@ jobs:
         run: |
           $tag = $env:RELEASE_TAG
           if ($tag -ne 'vEclipse' -and $tag -ne "v$((Get-Content windows/VERSION -Raw).Trim())") { throw 'Release tag does not match Windows version' }
-          $title = if ($tag -eq 'vEclipse') { 'Eclipse Java' } elseif ($tag -eq 'v2.0.0') { "Tyche's Favor - Cronq 2.0.0" } else { $tag }
+          $title = switch ($tag) {
+            'vEclipse' { 'Eclipse Java' }
+            'v2.0.0' { "Tyche's Favor - Cronq 2.0.0" }
+            'v2.1.3' { 'coi-ov' }
+            default { $tag }
+          }
           gh release create $tag windows/dist/eclipse-java-setup.exe windows/dist/SHA256SUMS.txt linux-dist/cronq-linux-x86_64.tar.gz linux-dist/SHA256SUMS-linux.txt `
             --title $title --notes-file "windows/$tag.md" --latest
           if ($LASTEXITCODE -ne 0) { throw 'GitHub release publication failed' }

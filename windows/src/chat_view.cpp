@@ -42,7 +42,8 @@ constexpr wchar_t kTypingGuard[] = LR"JS((()=>{
  if(window.__cronqInputLease)return;
  const s=window.__cronqInputLease={bound:null,epoch:1,lease:1,ready:false};
  addEventListener('focusin',e=>{if(s.bound&&e.target!==s.bound){s.ready=false;++s.epoch;}},true);
- const gate=e=>{if(s.lease&&(!s.ready||e.target!==s.bound||!s.bound?.isConnected)){
+ const gate=e=>{if(s.lease&&(!s.scope||(!s.scope.hidden&&s.scope.contains(e.target)))&&
+   (!s.ready||e.target!==s.bound||!s.bound?.isConnected)){
    e.preventDefault();e.stopImmediatePropagation();}};
  for(const t of ['keydown','keyup','keypress','beforeinput','paste','cut','copy'])addEventListener(t,gate,true);
 })())JS";
@@ -101,7 +102,7 @@ struct ComString {
     std::string Text() const { return p ? Narrow(p) : std::string(); }
 };
 bool Live(int i, unsigned gen) { return !g_shuttingDown && g.views[i].generation == gen && g.views[i].core; }
-int ActiveIndex() { return (g_app=="lab" || g_app=="lm" || g_app=="hardware")?kUi:kChat; }
+int ActiveIndex() { return (g_app=="lab" || g_app=="lm" || g_app=="hardware" || g_app=="coi")?kUi:kChat; }
 View& Active() { return g.views[ActiveIndex()]; }
 void UpdateLayout();
 void CreateView(int i);
@@ -983,11 +984,12 @@ bool TypingBindingReady() {
 void PrepareTypingTarget() {
 #ifdef CRONQ_WEBVIEW2
     if (input_delivery::Busy() || g_shuttingDown || input::GetTypingTarget() != input::TypingTarget::Overlay ||
-        (g_app != "chatgpt" && g_app != "lab" && g_app != "lm" && !HasPopup()))
+        (g_app != "chatgpt" && g_app != "lab" && g_app != "lm" && g_app != "coi" && !HasPopup()))
         return;
     const int index = HasPopup() ? kPopup : ActiveIndex();
     auto &view = g.views[index];
-    if (!view.core || (!view.guardReady && g_app!="lab" && g_app!="lm") || view.loading || g_bindingPending)
+    const bool localEditor = index == kUi && (g_app == "lab" || g_app == "lm" || g_app == "coi");
+    if (!view.core || (!view.guardReady && !localEditor) || view.loading || g_bindingPending)
         return;
     g_bindingPending = true;
     const auto session = input_delivery::Generation();
@@ -998,6 +1000,15 @@ void PrepareTypingTarget() {
       const editable=e=>e&&!e.disabled&&!e.readOnly&&e.getClientRects().length&&
         (e.isContentEditable||e.tagName==='TEXTAREA'||
          (e.tagName==='INPUT'&&/^(text|search|email|url|tel|number|password)$/i.test(e.type)));
+      const coi=document.getElementById('coi');
+      s.scope=coi&&!coi.hidden?coi:null;
+      if(s.scope){
+        const editor=document.getElementById('coi-query');
+        if(document.activeElement!==editor||!editable(editor))return null;
+        s.labEditor=null;s.labDocument=null;
+        s.bound=editor;s.ready=true;s.lease=1;
+        return s.epoch;
+      }
       const frame=document.getElementById('lab-frame');
       if(frame&&!document.getElementById('lab').hidden){
         const doc=frame.contentDocument,editor=doc?.getElementById('problem-search');
@@ -1239,11 +1250,12 @@ void PasteImageOrText() {
     if (!target) return;
 
     std::string b64Png;
-    UINT pngFmt = RegisterClipboardFormatW(L"PNG");
-    bool hasImage = IsClipboardFormatAvailable(CF_DIB) || IsClipboardFormatAvailable(CF_DIBV5) ||
-                    (pngFmt && IsClipboardFormatAvailable(pngFmt));
+    const bool textOnly = g_app == "coi";
+    UINT pngFmt = textOnly ? 0 : RegisterClipboardFormatW(L"PNG");
+    bool hasImage = !textOnly && (IsClipboardFormatAvailable(CF_DIB) || IsClipboardFormatAvailable(CF_DIBV5) ||
+                                 (pngFmt && IsClipboardFormatAvailable(pngFmt)));
 
-    if (OpenClipboard(overlay::Hwnd())) {
+    if (!textOnly && OpenClipboard(overlay::Hwnd())) {
         if (pngFmt && IsClipboardFormatAvailable(pngFmt)) {
             HANDLE hData = GetClipboardData(pngFmt);
             if (hData) {

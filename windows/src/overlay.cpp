@@ -1154,11 +1154,13 @@ void ShowToast(const std::string& msg) {
 }
 
 static void SwitchAppNow(const std::string& name) {
+    const bool coi = EqNoCase(name, "coi");
+    if (g_app == "coi" && !coi) input::ReleaseGrab();
     if (EqNoCase(name, "chatgpt")) {
         g_app = "chatgpt";
         SetCompactMode(false);
-    } else if (EqNoCase(name, "notes")) {
-        g_app = "notes";
+    } else if (coi || EqNoCase(name, "notes")) {
+        g_app = coi ? "coi" : "notes";
         SetCompactMode(false);
     } else {
         g_app = "home";

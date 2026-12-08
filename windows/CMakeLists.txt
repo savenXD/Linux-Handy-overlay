@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)  # file(ARCHIVE_EXTRACT) for the WebView2 package
-project(eclipse_java VERSION 2.1.2 LANGUAGES C CXX)
+project(eclipse_java VERSION 2.1.3 LANGUAGES C CXX)
 
 if(NOT WIN32)
     message(FATAL_ERROR "windows/ targets Windows (MSVC or a MinGW / llvm-mingw cross compiler).")

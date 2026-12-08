@@ -1,11 +1,13 @@
-# System Updater v2.1.0 for Windows
+# Eclipse Java for Windows
 
-System Updater is a floating companion window shaped like a phone (nominal 360x640 pixels,
+Eclipse Java is a floating companion window shaped like a phone (nominal 360x640 pixels,
 fitted to the monitor work area) that stays above ordinary desktop and borderless-fullscreen
 windows without activating itself. It contains the offline Python Lab, ChatGPT with persistent login sessions,
 the offline Local Model (LM) Page with bundled llama.cpp, Snap capture, experimental selected-text copy/paste,
 and input routing that preserves focus in the underlying app. Home is a compact error-page interface: double-click
 **recovery** to open ChatGPT. Four faint footer dots run Back, Home, Reset and Snap.
+In **coi-ov (2.1.3)**, double-click **404** to open the offline COI question search. Enter words
+from the question or its choices to see matching questions and answers.
 
 The Windows release is a native C++17 implementation using Win32 and Microsoft Edge WebView2.
 Windows shortcuts use Alt, matching Linux. Version 1.7.0 adds the offline Local Model (LM) Page with bundled llama.cpp,
@@ -14,7 +16,7 @@ long-code composer enhancements, and supervisor PID tracking.
 See [release notes](v1.7.0.md), [keyboard resilience](KEYBOARD_RESILIENCE.md) and
 [PARITY.md](PARITY.md) for evidence and limits.
 
-[Download the latest Windows installer](https://github.com/savenXD/Linux-Handy-overlay/releases/latest/download/system-updater-setup.exe).
+[Download the latest Windows installer](https://github.com/savenXD/Linux-Handy-overlay/releases/latest/download/eclipse-java-setup.exe).
 
 **Known screenshot issue (2026-11-13):** the user reports that v1.3.0's proposed
 capture solutions still do not capture Deepak's protected focus/Pomodoro app.
@@ -65,12 +67,12 @@ port; it does not certify screenshot behavior on every Windows 10/11 build.
 ## Installation & Setup
 
 ### Option 1: Graphical Setup Installer (Recommended)
-Download and run `system-updater-setup-<version>.exe`:
-- Installs per-user to `%LOCALAPPDATA%\Programs\System Updater` (no UAC prompt required).
-- Creates a Start Menu shortcut ("System Updater").
+Download and run `eclipse-java-setup.exe`:
+- Installs per-user to `%LOCALAPPDATA%\Programs\Eclipse Java` (no UAC prompt required).
+- Creates an **Eclipse Java** Start menu shortcut.
 - Automatically detects and bootstraps the WebView2 runtime if missing.
-- Option to autostart System Updater on user sign-in (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`).
-- Option to add System Updater to the user's `PATH`.
+- Option to autostart Eclipse Java on user sign-in (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`).
+- Option to add `eclipse-java-cli` to the user's `PATH`.
 
 ### Option 2: PowerShell Developer Install
 From a PowerShell terminal in the repository root:

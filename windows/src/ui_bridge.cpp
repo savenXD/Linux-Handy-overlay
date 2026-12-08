@@ -142,8 +142,10 @@ void OnMessage(const std::string& text) {
             CloseClipboard();
         }
         PostToUi(std::string("{\"type\":\"")+(local?"lm":"lab")+"-copy-result\",\"requestId\":"+std::to_string(requestId)+",\"ok\":"+(ok?"true":"false")+"}");
-    } else if (type == "lm-focus") {
-        if (std::string(overlay::CurrentApp()) == "lm") {
+    } else if (type == "lm-focus" || type == "coi-focus") {
+        const bool coi = type == "coi-focus";
+        if (std::string(overlay::CurrentApp()) == (coi ? "coi" : "lm") &&
+            (!coi || !chat_view::HasPopup())) {
             const auto target = m["active"] == "true" ? input::TypingTarget::Overlay : input::TypingTarget::None;
             if (target == input::TypingTarget::Overlay && input::GetTypingTarget() == target) {
                 input_delivery::Boundary();
@@ -178,7 +180,7 @@ void OnMessage(const std::string& text) {
         if(std::string(overlay::CurrentApp())=="lm")lm::OnMessage(m);
     } else if (type == "nav") {
         const auto& app = m["app"];
-        if (app == "home" || app == "chatgpt" || app == "notes") overlay::SwitchApp(app);
+        if (app == "home" || app == "chatgpt" || app == "notes" || app == "coi") overlay::SwitchApp(app);
     } else if (type == "back")
         overlay::Back();
     else if (type == "reset")

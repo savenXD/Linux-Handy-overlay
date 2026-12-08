@@ -1,0 +1,130 @@
+.coi-page {
+  display: flex;
+  flex-direction: column;
+  background: var(--theme-background);
+}
+
+.coi-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'back title' 'query query';
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--theme-border);
+}
+
+#coi-title {
+  grid-area: title;
+  margin: 0;
+  font-size: 16px;
+}
+
+.coi-back {
+  grid-area: back;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--theme-border);
+  border-radius: 5px;
+  background: var(--theme-surface);
+}
+
+#coi-query {
+  grid-area: query;
+  width: 100%;
+  min-height: 34px;
+  padding: 8px 10px;
+  border: 1px solid var(--theme-border);
+  border-radius: 6px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  font-size: 14px;
+  user-select: text;
+}
+
+#coi-query::placeholder {
+  color: var(--theme-muted);
+  opacity: 1;
+}
+
+#coi-query:focus-visible, .coi-results:focus-visible {
+  outline: 1px solid var(--theme-text);
+  outline-offset: -1px;
+}
+
+.coi-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+  padding: 8px 10px 8px 12px;
+  user-select: text;
+}
+
+.coi-status {
+  margin: 2px 0 7px;
+  color: var(--theme-muted);
+}
+
+.coi-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+#coi-cards {
+  display: grid;
+  gap: 7px;
+}
+
+.coi-card {
+  padding: 8px 9px;
+  border: 1px solid var(--theme-border);
+  border-radius: 6px;
+  background: var(--theme-surface);
+  line-height: 1.4;
+}
+
+.coi-card h2 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.coi-card p {
+  margin: 0;
+  font-size: 14px;
+}
+
+@media (max-height: 240px) {
+  .coi-header {
+    grid-template-areas: 'back query';
+    padding-block: 5px;
+  }
+
+  #coi-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .coi-results {
+    padding: 6px 8px;
+  }
+
+  .coi-card {
+    padding-block: 6px;
+  }
+
+  .phone-root:has(.coi-page:not([hidden])) .nav-button {
+    min-height: 22px;
+  }
+}

@@ -30,14 +30,17 @@ No admin rights needed. The installer downloads the Microsoft Edge WebView2 runt
 
 **How to install**
 1. Open the [latest release](https://github.com/savenXD/Linux-Handy-overlay/releases/latest).
-2. Download **`cronq-setup.exe`** and double-click it.
+2. Download **`eclipse-java-setup.exe`** and double-click it.
 3. If Windows SmartScreen warns you (the build is unsigned), click **More info → Run anyway**.
-4. Open a new terminal and type `cronq`, or press **Alt + X** after it starts.
+4. Open **Eclipse Java** from the Start menu, or press **Alt + X** after it starts.
 
 Prefer one command? In PowerShell:
 ```powershell
-irm https://github.com/savenXD/Linux-Handy-overlay/releases/latest/download/cronq-setup.exe -OutFile $env:TEMP\cronq-setup.exe; & $env:TEMP\cronq-setup.exe
+irm https://github.com/savenXD/Linux-Handy-overlay/releases/latest/download/eclipse-java-setup.exe -OutFile $env:TEMP\eclipse-java-setup.exe; & $env:TEMP\eclipse-java-setup.exe
 ```
+
+In the **coi-ov** release, double-click **404** on the Windows app's Home screen to search
+250 COI questions offline. Enter words from a question or its answer choices to see the matching answers.
 
 > ⚠️ The Windows port is **beta**. It passes cross-build and Wine tests but is not fully verified on real Windows yet. See [windows/PARITY.md](windows/PARITY.md).
 
