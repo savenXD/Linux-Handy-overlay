@@ -36,7 +36,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Download frontend gate regression
+      - name: Download frontend link regression
         run: node frontend/test-download.mjs
       - name: Configure
         run: cmake -S windows -B windows/build -A x64

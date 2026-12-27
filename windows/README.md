@@ -44,7 +44,7 @@ current CodeTantra target, preserved evidence, remaining task and native test pl
 | [Windows interference audit](OVERLAY_INTERFERENCE_AUDIT.md) | Electron and native interference, implemented repairs, remedies and hard limits |
 | [Keyboard conflicts and recovery](KEYBOARD_RESILIENCE.md) | Hook failure analysis, fallback controls, diagnostics and native acceptance |
 | [v1.7.0 notes](v1.7.0.md) | Current release changes, local model runtime, pen drive discovery and validation |
-| [Download frontend](../frontend/README.md) | Stable installer URL, release asset naming and download-gate checks |
+| [Download frontend](../frontend/README.md) | Stable installer URL, release asset naming and download link checks |
 
 Earlier `v*.md` files and [phase handoff reports](../antigravity/00_START_HERE.md)
 are historical records. Use the current investigation and parity documents for
